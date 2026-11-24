@@ -252,6 +252,8 @@ graphify-out/
 # procesos en cada corrida, así que ensucian el diff sin aportar nada.
 cache/boletines/latest.meta.json
 etl/.sp_watcher_state.json
+etl/.sp_watcher_verificacion
+etl/.alertas_bloqueo_estado.json
 
 # Informe Semanal de Dirección de Energía: HTML, PDF, JSON y la constancia de
 # envío los produce la tarea del viernes. Son salida, no código.

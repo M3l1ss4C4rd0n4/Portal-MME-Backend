@@ -154,6 +154,11 @@ app.conf.beat_schedule = {
         'task': 'tasks.etl_tasks.refresh_senda_referencia',
         'schedule': crontab(hour=2, minute=15, day_of_week='1'),  # Lunes 02:15 AM
     },
+    # Senda oficial de XM: XM publica el XLSX hacia el 28-nov y el 28-abr (en 2025 fue 14:05). Se vigila 3 veces al día.
+    'vigilar-senda-oficial-xm': {
+        'task': 'tasks.etl_tasks.vigilar_senda_oficial_xm',
+        'schedule': crontab(hour='11,15,19', minute=40),
+    },
     # Precios de Escasez (PEI/PE/PES) — refrescar mensualmente día 1
     # CREG publica los nuevos precios al inicio de cada mes.
     # Esta tarea infiere PEI/PE/PES desde PrecEsca XM si no hay carga manual.

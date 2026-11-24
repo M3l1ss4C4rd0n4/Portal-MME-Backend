@@ -38,8 +38,6 @@ from etl.etl_rules import (
     ConversionType,
 )
 
-import urllib.request
-import urllib.parse
 
 try:
     from dotenv import load_dotenv
@@ -54,21 +52,64 @@ logging.basicConfig(
 )
 
 
-def _alertar_bloqueo_telegram(metric_id: str, issues: list) -> None:
-    """Notifica por Telegram cuando el gate de validación bloquea una inserción (reusa el patrón de scripts/monitor_predictions_quality.py)."""
-    bot_token = os.environ.get('TELEGRAM_BOT_TOKEN')
-    chat_id = os.environ.get('TELEGRAM_CHAT_ID_ALERTAS', '5084190952')
-    if not bot_token:
-        logging.warning("  TELEGRAM_BOT_TOKEN no configurado — alerta omitida")
+_ESTADO_BLOQUEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".alertas_bloqueo_estado.json")
+_HORAS_RECORDATORIO_BLOQUEO = 24
+
+
+def _firma_bloqueo(metric_id: str, issues: list) -> str:
+    """Huella del bloqueo SIN cifras: 'Min=-0.0237' cambia en cada corrida y haría distintos dos avisos iguales."""
+    import hashlib
+    import re
+    base = metric_id + "|" + "|".join(sorted(re.sub(r"[-+]?\d+(?:[.,]\d+)?", "N", i) for i in issues))
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
+
+
+def _leer_estado_bloqueo() -> dict:
+    import json
+    try:
+        with open(_ESTADO_BLOQUEO, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _toca_avisar_bloqueo(firma: str, ahora: datetime) -> bool:
+    previo = _leer_estado_bloqueo().get(firma)
+    if not previo:
+        return True
+    return ahora - datetime.fromisoformat(previo) >= timedelta(hours=_HORAS_RECORDATORIO_BLOQUEO)
+
+
+def _recordar_bloqueo(firma: str, ahora: datetime) -> None:
+    import json
+    estado = _leer_estado_bloqueo()
+    estado[firma] = ahora.isoformat()
+    # Se descartan firmas de más de 7 días para que el archivo no crezca.
+    estado = {k: v for k, v in estado.items() if ahora - datetime.fromisoformat(v) < timedelta(days=7)}
+    with open(_ESTADO_BLOQUEO, "w", encoding="utf-8") as f:
+        json.dump(estado, f)
+
+
+def _alertar_bloqueo(metric_id: str, issues: list) -> None:
+    """Avisa cuando el gate de validación bloquea una inserción.
+
+    Va por el envío técnico del portal (Telegram Y correo, solo a quien mantiene el sistema) y no se repite
+    el mismo bloqueo en 24 h. Antes era un POST directo a Telegram con el token, sin destinatarios, sin
+    antiduplicado y sin correo: el 16-19 nov mandó 30 mensajes por el mismo valor.
+    """
+    ahora = datetime.now()
+    firma = _firma_bloqueo(metric_id, issues)
+    if not _toca_avisar_bloqueo(firma, ahora):
+        logging.info("  Bloqueo de %s ya avisado en las últimas %dh: no se repite", metric_id, _HORAS_RECORDATORIO_BLOQUEO)
         return
     texto = f"🛑 ETL bloqueado — {metric_id}\n" + "\n".join(f"• {i}" for i in issues)
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     try:
-        data = urllib.parse.urlencode({'chat_id': chat_id, 'text': texto}).encode('utf-8')
-        with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15) as resp:
-            logging.info(f"  Alerta Telegram enviada (HTTP {resp.status})")
+        from domain.services.notification_service import broadcast_alert
+        broadcast_alert(texto, severity="WARNING", is_daily=False, tecnica=True)
     except Exception as e:
-        logging.warning(f"  No se pudo enviar alerta Telegram: {e}")
+        logging.error("  No se pudo enviar la alerta de bloqueo: %s", e)
+        return
+    _recordar_bloqueo(firma, ahora)
 
 # Clasificación de métricas por sección
 METRICAS_POR_SECCION = {
@@ -398,7 +439,7 @@ def descargar_metrica(obj_api, metric_id, entity, dias_historia=90):
             error_criticos = [i for i in issues if i.startswith("ERROR UNIDAD") or i.startswith("ERROR RANGO")]
             if error_criticos:
                 logging.error(f"  🛑 Inserción BLOQUEADA para {metric_id}: {error_criticos}")
-                _alertar_bloqueo_telegram(metric_id, error_criticos)
+                _alertar_bloqueo(metric_id, error_criticos)
                 return 0
         
         # Preparar datos para inserción

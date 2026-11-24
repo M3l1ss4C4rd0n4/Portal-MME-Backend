@@ -352,7 +352,7 @@ def _check_stale_data():
         # febrero, incluida una de 9 días seguidos).
         metricas_criticas = [
             # (métrica, días para ALERTA, días para CRÍTICO)
-            ('CapaUtilDiarEner', 3, 7),
+            # CapaUtilDiarEner se retiró: es una capacidad que XM actualiza ~cada 11 días, no una serie diaria.
             ('PorcVoluUtilDiar', 3, 7),
             ('AporEner', 5, 10),
             ('DemaReal', 2, 5),

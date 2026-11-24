@@ -107,7 +107,7 @@ LATIDOS_LOG = [
     (Latido('watcher_informes_xm', 'Verificaciones reales del watcher de informes XM',
             6, critico=True), 'etl/.informes_diarios_watcher_state.json'),
     (Latido('watcher_sharepoint', 'Verificaciones reales del watcher de SharePoint',
-            12), 'etl/.sp_watcher_state.json'),
+            12), 'etl/.sp_watcher_verificacion'),
     # Informe Semanal de Dirección de Energía: sale los viernes a las 8:00 y es
     # el único envío de cadencia semanal, así que un viernes en blanco tardaría
     # otros siete días en notarse. 192 h = una semana y un día de margen.
@@ -189,6 +189,27 @@ def _commit_desplegado() -> Optional[str]:
         return None
 
 
+def _codigo_modificado_despues(arranque: datetime) -> bool:
+    """¿Algún .py versionado cambió en disco DESPUÉS de que arrancó el servicio?
+
+    Comparar solo contra la fecha del commit da una falsa alarma cuando el servicio se reinicia ANTES de
+    registrar el commit (pasó el 20-nov: cargó exactamente el código que se commiteó una hora después).
+    Lo que importa es si el código en disco es posterior al arranque. Si no se puede comprobar, se mantiene
+    el aviso: ante la duda, avisar.
+    """
+    try:
+        r = subprocess.run(['git', 'ls-files', '*.py'], cwd=RAIZ, capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            return True
+        for rel in r.stdout.splitlines():
+            ruta = RAIZ / rel
+            if ruta.is_file() and datetime.fromtimestamp(ruta.stat().st_mtime) > arranque:
+                return True
+        return False
+    except Exception:
+        return True
+
+
 def revisar_servicios() -> List[Resultado]:
     """
     ¿Cada servicio arrancó DESPUÉS del último commit que lo afecta?
@@ -231,7 +252,7 @@ def revisar_servicios() -> List[Resultado]:
             out.append(Resultado(latido, None, f"no se pudo consultar: {e}", True))
             continue
 
-        atrasado = arranque < fecha_commit
+        atrasado = arranque < fecha_commit and _codigo_modificado_despues(arranque)
         dias = (ahora - arranque).days
         out.append(Resultado(
             latido,

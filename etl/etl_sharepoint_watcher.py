@@ -29,6 +29,9 @@ import requests
 # ── Rutas ────────────────────────────────────────────────────────────────────
 BASE_DIR   = Path(__file__).parent.parent
 STATE_FILE = Path(__file__).parent / ".sp_watcher_state.json"
+# Marca de "verificación real": se toca al final de cada corrida en que al menos una fuente respondió.
+# El estado de arriba solo cambia cuando una fuente CAMBIA, así que no sirve de latido.
+MARCA_VERIFICACION = Path(__file__).parent / ".sp_watcher_verificacion"
 LOG_DIR    = BASE_DIR / "logs"
 ETL_SCRIPT = Path(__file__).parent / "etl_sharepoint_sync.py"
 PYTHON     = BASE_DIR / "venv" / "bin" / "python3"
@@ -216,6 +219,7 @@ def check_and_sync(init_only: bool = False):
     state   = _load_state()
     changed = 0
     errors  = 0
+    consultadas = 0   # fuentes que respondieron (con o sin cambios)
 
     for i, cfg in enumerate(SHAREPOINT_FILES, 1):
         if not cfg.get("activo", True):
@@ -237,6 +241,7 @@ def check_and_sync(init_only: bool = False):
             errors += 1
             continue
 
+        consultadas += 1
         prev = state.get(nombre, {})
         prev_modified = prev.get("lastModifiedDateTime", "")
         curr_modified  = meta["lastModifiedDateTime"]
@@ -294,6 +299,9 @@ def check_and_sync(init_only: bool = False):
 
         # Pequeña pausa entre archivos para no saturar la API
         time.sleep(1)
+
+    if consultadas:
+        MARCA_VERIFICACION.write_text(now_utc, encoding="utf-8")
 
     logger.info("=" * 60)
     logger.info("Resumen: %d actualizados | %d sin cambios | %d errores",

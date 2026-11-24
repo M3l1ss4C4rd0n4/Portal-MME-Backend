@@ -194,6 +194,7 @@ def _upsert_curva_senda(curva: dict, fuente_por_fecha_ancla: str, fuente_proyect
                     fecha_publicacion = EXCLUDED.fecha_publicacion,
                     fuente = EXCLUDED.fuente,
                     actualizado_en = NOW()
+                WHERE senda_referencia.fuente NOT LIKE 'XLSX oficial XM%%'
             """, (fecha_val, pct, _estacion_para_fecha(fecha_val), fecha_publicacion, fuente))
             insertados += 1
         conn.commit()

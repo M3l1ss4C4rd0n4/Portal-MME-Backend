@@ -176,7 +176,7 @@ _r("MaxPrecOferNal",    section=Section.PRECIOS,     expected_unit="$/kWh", conv
 # ── Pérdidas ────────────────────────────────────────────────
 _r("PerdidasEner",      section=Section.PERDIDAS,    expected_unit="GWh",  conversion=ConversionType.HOURS_TO_GWH,  aggregation=AggregationType.HOURLY_SUM, valid_range=(0, 100),  description="Pérdidas energía total")
 _r("PerdidasEnerReg",   section=Section.PERDIDAS,    expected_unit="GWh",  conversion=ConversionType.HOURS_TO_GWH,  aggregation=AggregationType.HOURLY_SUM, valid_range=(0, 100),  description="Pérdidas energía regulada")
-_r("PerdidasEnerNoReg", section=Section.PERDIDAS,    expected_unit="GWh",  conversion=ConversionType.HOURS_TO_GWH,  aggregation=AggregationType.HOURLY_SUM, valid_range=(0, 100),  description="Pérdidas energía no regulada")
+_r("PerdidasEnerNoReg", section=Section.PERDIDAS,    expected_unit="GWh",  conversion=ConversionType.HOURS_TO_GWH,  aggregation=AggregationType.HOURLY_SUM, valid_range=(-1, 100), allow_negative=True,  description="Pérdidas energía no regulada")
 
 # ── Transmisión / Disponibilidad ────────────────────────────
 _r("DispoReal",         section=Section.TRANSMISION, expected_unit="MW",   conversion=ConversionType.HOURS_TO_MW,   aggregation=AggregationType.HOURLY_AVG, valid_range=(0, 25000), entities=["Recurso"], description="Disponibilidad real")

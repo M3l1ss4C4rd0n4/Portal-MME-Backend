@@ -745,6 +745,27 @@ def refresh_precios_escasez(self):
 
 
 @app.task(
+    name='tasks.etl_tasks.vigilar_senda_oficial_xm',
+    bind=True,
+    base=SafeETLTask,
+)
+def vigilar_senda_oficial_xm(self):
+    """Busca en el repositorio público de XM la Senda de Referencia oficial y la carga si extiende la serie.
+
+    Sin esto la serie terminaba en silencio al acabar cada estación (XM publica el XLSX hacia el 28-nov y el
+    28-abr). Valida estructura, continuidad, rango y saltos; avisa por el envío técnico. Idempotente.
+    """
+    from etl.etl_senda_xm_oficial import vigilar_publicacion_xm
+    try:
+        resultado = vigilar_publicacion_xm()
+    except Exception as exc:
+        logger.error("[SENDA_XM] Error vigilando la publicación de XM: %s", exc)
+        return {'status': 'error', 'error': str(exc)}
+    logger.info("[SENDA_XM] %s", resultado)
+    return {'status': 'success', **resultado}
+
+
+@app.task(
     name='tasks.etl_tasks.refresh_senda_referencia',
     bind=True,
     base=SafeETLTask,
