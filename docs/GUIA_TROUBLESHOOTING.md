@@ -91,7 +91,7 @@ sudo systemctl restart celery-worker@2
 sudo systemctl restart celery-beat
 
 # Ver logs
-tail -f /home/admonctrlxm/server/logs/celery/worker-*.log
+tail -f ~/server/logs/celery/worker-*.log
 ```
 
 ---
@@ -105,7 +105,7 @@ tail -f /home/admonctrlxm/server/logs/celery/worker-*.log
 sudo systemctl status telegram-polling
 
 # Ver logs
-tail -f /home/admonctrlxm/server/whatsapp_bot/logs/telegram_bot.log
+tail -f ~/server/whatsapp_bot/logs/telegram_bot.log
 
 # Verificar token
 psql -U postgres -d portal_energetico -c "SELECT COUNT(*) FROM telegram_users;"
@@ -117,13 +117,13 @@ psql -U postgres -d portal_energetico -c "SELECT COUNT(*) FROM telegram_users;"
 
 ```bash
 # Ejecutar ETL manualmente
-python3 /home/admonctrlxm/server/etl/etl_todas_metricas_xm.py
+python3 ~/server/etl/etl_todas_metricas_xm.py
 
 # Verificar última fecha de datos
 psql -U postgres -d portal_energetico -c "SELECT MAX(fecha) FROM metrics;"
 
 # Verificar logs de Celery
-tail -f /home/admonctrlxm/server/logs/celery/beat.log
+tail -f ~/server/logs/celery/beat.log
 ```
 
 ---
@@ -135,7 +135,7 @@ tail -f /home/admonctrlxm/server/logs/celery/beat.log
 systemctl status mlflow
 
 # Ejecutar predicciones manualmente
-python3 /home/admonctrlxm/server/scripts/actualizar_predicciones.py
+python3 ~/server/scripts/actualizar_predicciones.py
 
 # Verificar tabla de predicciones
 psql -U postgres -d portal_energetico -c "SELECT COUNT(*), MAX(fecha_prediccion) FROM predictions;"
@@ -160,7 +160,7 @@ ps aux --sort=-%mem | head -20
 df -h
 
 # Logs en tiempo real
-tail -f /home/admonctrlxm/server/logs/*.log
+tail -f ~/server/logs/*.log
 
 # Conexiones de red
 ss -tlnp
@@ -229,7 +229,7 @@ sudo systemctl restart celery-worker@1 celery-worker@2 dashboard-mme
 
 ### Error: "Permission denied"
 - **Causa:** Permisos de archivo incorrectos
-- **Solución:** `sudo chown -R admonctrlxm:admonctrlxm /home/admonctrlxm/server`
+- **Solución:** `sudo chown -R <usuario-del-servicio>:<grupo> ~/server`
 
 ---
 

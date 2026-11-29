@@ -1,9 +1,10 @@
 # Portal Energético MME — RunBook de Producción
 
-> **Versión:** 1.2.0  
-> **Fecha:** 2026-07-06 (creación) — **corregido 2026-09-01**: Celery Beat, logs reales, `/health` real, umbrales P_NT/Embalses  
+> **Versión:** 1.3.0  
+> **Fecha:** 2026-07-06 (creación) — **corregido 2026-09-01**: Celery Beat, logs reales, `/health` real, umbrales P_NT/Embalses — **actualizado 2026-11-29**: vigía de la Senda oficial de XM, cifras del código y rutas de ejemplo sin datos del servidor  
 > **Audiencia:** Equipo de operaciones  
-> **Servidor:** Srvwebprdctrlxm (Azure VM, Ubuntu)
+> **Servidor:** servidor de producción (Azure VM, Ubuntu)  
+> **Elaboró:** Melissa Cardona Navarro · Dirección de Energía
 
 ---
 
@@ -43,6 +44,7 @@
 | 1er domingo del mes 03:30 | `ejecutar_backtests_predicciones` | Backtest riguroso out-of-sample (5 fuentes) — la validación real de precisión, no el holdout optimista. Ver `docs/tecnicos/PREDICCIONES_EMBALSES_VALIDACION_RIGUROSA.md` |
 | 7h, 12h, 19h | `refresh_news_cache` | Refresco de caché de noticias del sector |
 | Lunes 02:15 | `refresh_senda_referencia` | Refresco semanal de la Senda de Referencia CREG |
+| 11:40, 15:40 y 19:40 | `vigilar_senda_oficial_xm` | Vigila la publicación del archivo oficial de la Senda de Referencia en XM (agregada en noviembre de 2026) |
 | Día 1 del mes 03:00 | `refresh_precios_escasez` | Refresco mensual de Precios de Escasez (PEI/PE/PES) |
 | 08:45 | `generar_diagnosticos_homeslider` | Diagnósticos generados por IA para el slider del home |
 | **Cada 5 min** | `verificar_vistas_ontologia` | Sanador automático de las vistas materializadas del esquema `ontologia` — se reparan solas si un ETL externo las tumba con `DROP CASCADE` |
@@ -94,7 +96,7 @@ curl -s http://localhost:8000/health | python3 -m json.tool
 ### 3.4 Ejecutar ETL manualmente
 
 ```bash
-cd /home/admonctrlxm/server
+cd ~/server
 source venv/bin/activate
 
 # ETL incremental (todas las métricas):
@@ -123,7 +125,7 @@ FROM cu_daily;
 # → ultima_fecha debe ser >= ayer
 
 # Desde Python:
-cd /home/admonctrlxm/server && source venv/bin/activate
+cd ~/server && source venv/bin/activate
 python3 -c "
 from core.container import container
 cu = container.get_cu_service().get_cu_current()
@@ -174,7 +176,7 @@ Si en `/health` aparece `xm_api.circuit_state: "OPEN"`:
 ### 3.8 Enviar informe diario manualmente
 
 ```bash
-cd /home/admonctrlxm/server && source venv/bin/activate
+cd ~/server && source venv/bin/activate
 python3 -c "
 from tasks.anomaly_tasks import send_daily_generate
 send_daily_generate()
@@ -196,7 +198,7 @@ El envío de email se encola en subtareas Celery (`send_daily_emails_fanout` →
 Si la generación completó pero algunos correos fallaron, reencolar solo el fanout:
 
 ```bash
-cd /home/admonctrlxm/server && source venv/bin/activate
+cd ~/server && source venv/bin/activate
 DATE=$(date +%Y-%m-%d)
 python3 -c "
 from tasks.anomaly_tasks import send_daily_emails_fanout
@@ -245,10 +247,10 @@ Logs estructurados de email: buscar `[EMAIL]` en logs Celery. El callback `email
 | Log | Ubicación real |
 |---|---|
 | **API (stdout+stderr combinados)** | **`/var/log/portal-api.log`** — fuera del repo, vía `StandardOutput=append:...`/`StandardError=append:...` del systemd unit |
-| Dashboard acceso | `/home/admonctrlxm/server/logs/gunicorn_access.log` |
-| Dashboard errores | `/home/admonctrlxm/server/logs/gunicorn_error.log` |
-| Bot de Telegram | `/home/admonctrlxm/server/whatsapp_bot/logs/telegram_polling.log` / `telegram_polling_error.log` |
-| Celery / ETL | `/home/admonctrlxm/server/logs/celery/*.log`, `/home/admonctrlxm/server/logs/etl/*.log` |
+| Dashboard acceso | `~/server/logs/gunicorn_access.log` |
+| Dashboard errores | `~/server/logs/gunicorn_error.log` |
+| Bot de Telegram | `~/server/whatsapp_bot/logs/telegram_polling.log` / `telegram_polling_error.log` |
+| Celery / ETL | `~/server/logs/celery/*.log`, `~/server/logs/etl/*.log` |
 | Systemd services | `journalctl -u portal-api -f` / `journalctl -u dashboard-mme -f` / `journalctl -u telegram-polling -f` |
 
 ```bash
@@ -258,7 +260,7 @@ tail -50 /var/log/portal-api.log
 journalctl -u portal-api.service -f
 
 # Ver errores recientes Dashboard:
-tail -50 /home/admonctrlxm/server/logs/gunicorn_error.log
+tail -50 ~/server/logs/gunicorn_error.log
 
 # Ver logs de celery en tiempo real:
 journalctl -u celery-worker@1 -f
@@ -321,7 +323,7 @@ grep -i "CRITICAL\|ERROR" /var/log/portal-api.log | tail -20
 
 ```bash
 # Backup completo:
-pg_dump portal_energetico > /home/admonctrlxm/server/backups/database/portal_$(date +%Y%m%d).sql
+pg_dump portal_energetico > ~/server/backups/database/portal_$(date +%Y%m%d).sql
 
 # Restore:
 psql portal_energetico < /path/to/backup.sql
@@ -377,10 +379,10 @@ Internet
 Nginx :80/:443  (reverse proxy + SSL)
   │
   ├─→ Dashboard Dash :8050  (gunicorn, sync)
-  │     └─ 17 páginas + chat widget
+  │     └─ Tableros Dash + chat widget
   │
   ├─→ API FastAPI :8000  (uvicorn, async — sin gunicorn)
-  │     └─ 115 endpoints + chatbot orchestrator
+  │     └─ 117 endpoints + chatbot orchestrator
   │
   ├─→ Telegram Bot : systemd (telegram-polling.service)
   │
@@ -397,8 +399,8 @@ Celery Worker (×3: base + @1 + @2) + Beat + Flower ──→ PostgreSQL :5432
 
 ## 11. Seguridad (auditoría 10-sep, controles aplicados 29-sep y 30-sep)
 
-- La clave de API (`X-API-Key`) ya no acepta un valor por defecto si no está configurada — sin
-  clave, la petición se rechaza (antes se aceptaba). Se valida contra `API_KEYS_WHITELIST`
+- La clave de API (`X-API-Key`) es obligatoria: sin clave configurada, la petición se rechaza.
+  Se valida contra `API_KEYS_WHITELIST`
   (`api/dependencies.py`), una lista que admite varias claves a la vez para poder rotar sin
   downtime: se agrega la nueva, se reinician los 4 consumidores (`portal-api`, `dashboard-mme`,
   `telegram-polling`/`whatsapp-bot` vía `whatsapp_bot/.env`, y el frontend vía `BACKEND_API_KEY`),

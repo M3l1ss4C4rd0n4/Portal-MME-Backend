@@ -231,20 +231,20 @@ systemctl status telegram-polling.service
 sudo systemctl restart telegram-polling.service
 
 # Ver logs en vivo:
-tail -f /home/admonctrlxm/server/whatsapp_bot/logs/telegram_polling.log
-tail -f /home/admonctrlxm/server/whatsapp_bot/logs/telegram_polling_error.log
+tail -f ~/server/whatsapp_bot/logs/telegram_polling.log
+tail -f ~/server/whatsapp_bot/logs/telegram_polling_error.log
 ```
 
 Configuración real del servicio (`/etc/systemd/system/telegram-polling.service`):
-- `WorkingDirectory=/home/admonctrlxm/server/whatsapp_bot`
-- `EnvironmentFile=/home/admonctrlxm/server/whatsapp_bot/.env` (aquí vive `TELEGRAM_BOT_TOKEN`)
+- `WorkingDirectory=~/server/whatsapp_bot`
+- `EnvironmentFile=~/server/whatsapp_bot/.env` (aquí vive `TELEGRAM_BOT_TOKEN`)
 - `ExecStart=.../whatsapp_bot/venv/bin/python .../whatsapp_bot/telegram_polling.py`
 - `Restart=always` — si el bot se cae, systemd lo reinicia solo
 
 ### 4.2 Instalar/actualizar la librería (solo si se necesita reinstalar el venv)
 
 ```bash
-cd /home/admonctrlxm/server/whatsapp_bot
+cd ~/server/whatsapp_bot
 source venv/bin/activate
 pip install python-telegram-bot==20.7   # versión confirmada en requirements.txt
 ```
@@ -268,7 +268,7 @@ TELEGRAM_BOT_TOKEN=<tu token real de BotFather>
 pkill -f "uvicorn app.main:app"
 
 # Iniciar con nueva configuración
-cd /home/admonctrlxm/server/whatsapp_bot
+cd ~/server/whatsapp_bot
 source venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 ```
@@ -481,7 +481,7 @@ curl -X POST "https://api.telegram.org/bot${TOKEN}/setWebhook" \
 
 El token es incorrecto. Verifica:
 ```bash
-grep TELEGRAM_BOT_TOKEN /home/admonctrlxm/server/whatsapp_bot/.env
+grep TELEGRAM_BOT_TOKEN ~/server/whatsapp_bot/.env
 ```
 
 ### Problema 3: Webhook no verifica

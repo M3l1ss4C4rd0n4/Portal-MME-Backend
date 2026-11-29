@@ -397,12 +397,12 @@ Capacidad no necesita esta resolución: trae el departamento en la propia base.
 
 ## 6. Archivos
 
-**Backend** (`/home/admonctrlxm/server/`)
+**Backend** (`~/server/`)
 - `sql/hidrocarburos_sicom_schema.sql` — DDL idempotente, índices, grants, función y vista de geografía
 - `etl/etl_hidrocarburos_sicom.py` — ETL de las cuatro bases
 - `etl/etl_sharepoint_sync.py` — entradas #11/#12 y handlers `etl_sicom_agentes` / `etl_sicom_cubos`
 
-**Frontend** (`/home/admonctrlxm/portal-direccion-mme/`)
+**Frontend** (`~/portal-direccion-mme/`)
 - `src/app/(dashboards)/hidrocarburos/{agentes,compras,compras-eds,capacidad}/page.tsx`
 - `src/app/api/hidrocarburos/sicom/{agentes,compras,compras-eds,capacidad}/route.ts`
 - `src/lib/sicom.ts` — contrato de cobertura compartido

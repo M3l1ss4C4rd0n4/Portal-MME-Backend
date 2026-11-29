@@ -142,13 +142,13 @@ ps aux | grep "uvicorn api.main" | grep -v grep
 
 ### Ver logs de monitoreo
 ```bash
-tail -f /home/admonctrlxm/server/logs/api-monitor.log
+tail -f ~/server/logs/api-monitor.log
 ```
 
 ### Ver logs de la API
 ```bash
-tail -f /home/admonctrlxm/server/logs/api-error.log
-tail -f /home/admonctrlxm/server/logs/api-access.log
+tail -f ~/server/logs/api-error.log
+tail -f ~/server/logs/api-access.log
 ```
 
 ### Verificar cron jobs
@@ -191,11 +191,10 @@ Si necesitas reiniciar o monitorear remotamente:
 
 ```bash
 # Conectarse vía SSH
-ssh admonctrlxm@portalenergetico.minenergia.gov.co
+ssh <usuario>@<servidor-de-produccion>
 
-# Reiniciar API
-/home/admonctrlxm/server/api/stop_api.sh
-/home/admonctrlxm/server/api/start_api_daemon.sh
+# Reiniciar API (los servicios se operan con systemd: portal-api)
+sudo systemctl restart portal-api
 
 # Reiniciar dashboard
 sudo systemctl restart dashboard-mme
@@ -229,4 +228,4 @@ Esto es excelente para un servidor en producción de gobierno, pero NO es 100% i
 ---
 
 **Última actualización**: 20 de febrero de 2026  
-**Configurado por**: GitHub Copilot + admonctrlxm
+**Configurado por**: equipo de desarrollo del portal

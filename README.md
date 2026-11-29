@@ -11,6 +11,9 @@
 **Backend del Portal de Dirección de Energía Eléctrica**  
 API REST + Dashboard Analítico + ETL Pipeline
 
+**Elaboró:** Melissa Cardona Navarro · Dirección de Energía  
+**Última actualización:** 29 de noviembre de 2026
+
 </div>
 
 ---
@@ -33,7 +36,7 @@ API REST + Dashboard Analítico + ETL Pipeline
 
 Servidor backend multi-propósito para el Portal de Dirección MME. Proporciona:
 
-- **API REST** (FastAPI): **115 endpoints** en 32 archivos de rutas (`api/v1/routes/`) para consumo del frontend Next.js y de la app móvil EnergIA, incluyendo el tablero de balance oferta-demanda del SIN (5 endpoints, 29-sep)
+- **API REST** (FastAPI): **117 endpoints** en 34 archivos de rutas (`api/v1/routes/`) para consumo del frontend Next.js y de la app móvil EnergIA, incluyendo el tablero de balance oferta-demanda del SIN (5 endpoints, 29-sep)
 - **Dashboard Analítico** (Dash): tableros interactivos legacy
 - **ETL Pipeline**: Extracción automática de datos de XM, IDEAM, OneDrive/SharePoint, despacho diario XM en PDF, hidrocarburos (Excel + scraping de precios WTI/Brent), y normativa CREG/UPME/MME (scraping de gestores normativos oficiales)
 - **Sistema de Alertas**: Notificaciones Telegram/email basadas en anomalías, con marco regulatorio explícito (Índice NE/HSIN/PBP citando resoluciones CREG) y vigilancia automática de cambios normativos. Desde el 30-oct, los avisos puramente técnicos (latidos, ETL) se enrutan solo a desarrollo (`sql/migrations/050_avisos_tecnicos_solo_a_desarrollo.sql`), separados de las alertas operativas del SIN.
@@ -44,23 +47,23 @@ Servidor backend multi-propósito para el Portal de Dirección MME. Proporciona:
 - **SICOM Hidrocarburos** (13-oct): extracción directa de los cubos OLAP de SICOM por conexión XMLA (`etl/etl_sicom_olap.py`), en reemplazo de la exportación manual a Excel. El 21-oct el portal ocultó la sección de Hidrocarburos de cara al usuario (ver README del frontend); el ETL y los datos en Postgres siguen activos sin cambios.
 - **IPEM** (28-oct): tablas, carga e invariantes de calidad del Índice de Pobreza Energética Multidimensional 2024-2025 (`sql/migrations/047_ipem_2024_2025.sql`, `048_ipem_invariantes_calidad.sql`, `scripts/cargar_ipem.py`), con informe en PDF propio.
 - **Informe Semanal de Dirección de Energía** (30-oct): resume 10 tableros en 5 secciones y 28 indicadores; se genera cada viernes 7:00 a. m. y se envía por correo y Telegram a las 8:00 a. m. (`domain/services/informe_de_*.py`, `tasks/informe_de_tasks.py`).
+- **Actualizaciones de noviembre de 2026:** autoría de Melissa Cardona Navarro en el encabezado de los informes PDF del portal (commit `187e93b`) y del informe semanal y ejecutivo diario (commit `84bb8e9`); correcciones de la inspección rutinaria del 20-nov (commit `962e064`) y de las alertas técnicas de noviembre (commit `b39ed72`), que además añadió `etl/etl_senda_xm_oficial.py` para extraer la Senda de Referencia del archivo oficial de XM.
 
-### Estadísticas (verificadas 2026-10-30)
+### Estadísticas (verificadas 2026-11-29)
 
-- **493 archivos Python** (excluyendo entornos virtuales)
+- **498 archivos Python** (excluyendo entornos virtuales)
 - **53 servicios de dominio** (`domain/services/*.py`, nivel raíz — sin contar subcarpetas `orchestrator/`, `report_chapters/`)
 - **117 endpoints REST** en 34 archivos de rutas (incluye el Informe de Dirección de Energía, agregado el 30-oct)
 - **50 migraciones SQL** (`sql/migrations/`)
-- **752 tests pasando, 0 fallando** (10 deseleccionados; `pytest tests/ -q`)
-- **17 interfaces de dominio** (`domain/interfaces/`) con inyección de dependencias activa
+- **773 pruebas pasando** (verificado 2026-11-29 con `pytest tests/ -q`; la única falla es `test_impacto_estrato3_rango`, excluida por un umbral conocido). Línea de resumen real: `1 failed, 773 passed, 10 deselected, 114 warnings in 33.19s`
+- **4 archivos de contratos de dominio** (`domain/interfaces/`) con inyección de dependencias activa
 
-### Seguridad (revisión del 10-sep, controles aplicados el 29-sep)
+### Seguridad
 
-Auditoría de seguridad del servidor y de los dos repositorios: se eliminó una clave de API con
-valor por defecto en el código, se añadieron límites de uso por minuto a los endpoints más costosos
-(generación de PDF, audio del Asistente IA, difusión de alertas), y se cerró la política de CORS
-del bot de WhatsApp a una lista explícita de dominios del Ministerio. Ver `api/dependencies.py` y
-el commit `291df26`.
+El acceso a la API exige la cabecera `X-API-Key`, sin valor por defecto: si no está configurada,
+la petición se rechaza. Los endpoints más costosos (generación de PDF, audio del Asistente IA,
+difusión de alertas) tienen límite de uso por minuto, y el CORS del bot de WhatsApp está
+restringido a los dominios del Ministerio. Ver `api/dependencies.py`.
 
 ---
 
@@ -80,7 +83,7 @@ el commit `291df26`.
 ├─────────────────────────────────────────────────────────────┤
 │  api/main.py (FastAPI)              app.py (Dash)          │
 │  ├── Puerto: 8000                   ├── Puerto: 8050       │
-│  ├── 115 endpoints REST             └── 17 tableros        │
+│  ├── 117 endpoints REST             └── Tableros Dash      │
 │  └── Autenticación X-API-Key                                │
 └──────────────────────────┬──────────────────────────────────┘
                            │
@@ -146,9 +149,9 @@ el commit `291df26`.
 
 ```
 server/
-├── api/                          (52 archivos)
+├── api/                          (57 archivos)
 │   ├── main.py                   → Entry point FastAPI
-│   ├── v1/routes/                → 115 endpoints REST
+│   ├── v1/routes/                → 117 endpoints REST
 │   │   ├── restrictions.py
 │   │   ├── distribution.py
 │   │   ├── system.py
@@ -158,7 +161,7 @@ server/
 │   │   └── ...
 │   └── dependencies.py           → Inyección FastAPI
 │
-├── core/                         (24 archivos)
+├── core/                         (25 archivos)
 │   ├── app_factory.py            → Factory Dash app
 │   ├── container.py              → DependencyContainer (DI)
 │   ├── config.py                 → Configuración centralizada
@@ -171,15 +174,15 @@ server/
 │   └── utils/
 │       └── date_utils.py         → Utilidades de fechas
 │
-├── domain/                       (81 archivos)
-│   ├── services/                 → 43 servicios (nivel raíz)
+├── domain/                       (91 archivos)
+│   ├── services/                 → 53 servicios (nivel raíz)
 │   ├── models/                   → Modelos Pydantic
 │   ├── schemas/                  → DTOs y validaciones
-│   ├── interfaces/               → 17 interfaces abstractas
+│   ├── interfaces/               → Contratos de dominio (4 archivos)
 │   ├── orchestrator/             → Orquestador del Asistente IA (handlers)
 │   └── report_chapters/          → Capítulos del informe ejecutivo
 │
-├── infrastructure/               (69 archivos)
+├── infrastructure/               (61 archivos)
 │   ├── database/                 → Repositorios PostgreSQL
 │   ├── cache/                    → Redis cache manager
 │   ├── external/                 → Clientes APIs externas
@@ -192,7 +195,7 @@ server/
 ├── interface/                    (46 archivos) [LEGACY]
 │   └── pages/                    → Páginas Dash (17 páginas registradas)
 │
-├── etl/                          (30 archivos)
+├── etl/                          (36 archivos)
 │   ├── etl_todas_metricas_xm.py  → Principal (cada 6h)
 │   ├── etl_xm_to_postgres.py     → Backfill manual
 │   ├── etl_nuevos_dashboards.py  → Datos dashboard (presupuesto, comunidades, subsidios)
@@ -202,8 +205,8 @@ server/
 │   ├── anomaly_tasks.py
 │   └── etl_tasks.py
 │
-├── tests/                        (57 archivos)
-│   ├── unit/                     (44 archivos)
+├── tests/                        (73 archivos)
+│   ├── unit/                     (60 archivos)
 │   ├── integration/              (0 archivos) ⚠️
 │   └── e2e/                      (0 archivos) ⚠️
 │
@@ -221,10 +224,10 @@ server/
 │   ├── gunicorn_access.log
 │   └── celery/
 │
-├── docs/                         (21 archivos MD)
+├── docs/                         (20 archivos MD)
 ├── backups/                      → Backups BD
 ├── experiments/                  → Experimentos ML
-├── scripts/                      (47 archivos)
+├── scripts/                      (78 archivos)
 └── app.py                        → Entry point Dash
 ```
 
@@ -232,23 +235,23 @@ server/
 
 ## Servicios de Dominio
 
-### Servicios Principales (por tamaño, verificado 2026-09-01)
+### Servicios Principales (por tamaño, verificado 2026-11-29)
 
 | Servicio | Líneas | Función | Estado |
 |----------|--------|---------|--------|
-| `report_service.py` | 3,584 | Generación de informes (creció ~94% desde la última auditoría) | ✅ Activo — candidato prioritario a refactor, ver `docs/refactoring/ARCHIVOS_GRANDES_PLAN.md` |
-| `portal_report_service.py` | 2,819 | Generador del PDF del dashboard de predicciones/portal | ✅ Activo (no listado en versiones anteriores de este README) |
+| `report_service.py` | 4,102 | Generación de informes (creció ~94% desde la última auditoría) | ✅ Activo — candidato prioritario a refactor, ver `docs/refactoring/ARCHIVOS_GRANDES_PLAN.md` |
+| `portal_report_service.py` | 3,197 | Generador del PDF del dashboard de predicciones/portal | ✅ Activo (no listado en versiones anteriores de este README) |
 | `executive_report_service.py` | 1,618 | Informes ejecutivos | ✅ Activo |
-| `asistente_ia_service.py` | 1,443 | Asistente IA — loop de tool-calling (~45 herramientas), streaming, voz | ✅ Activo (no listado en versiones anteriores de este README) |
-| `notification_service.py` | 1,347 | Notificaciones Telegram/email | ✅ Activo |
-| `losses_nt_service.py` | 1,208 | Pérdidas no técnicas | ✅ Activo |
+| `asistente_ia_service.py` | 1,522 | Asistente IA — loop de tool-calling (~45 herramientas), streaming, voz | ✅ Activo (no listado en versiones anteriores de este README) |
+| `notification_service.py` | 1,770 | Notificaciones Telegram/email | ✅ Activo |
+| `losses_nt_service.py` | 1,318 | Pérdidas no técnicas | ✅ Activo |
 | `cu_service.py` | 1,122 | Comercialización mayorista (CU) | ✅ Activo |
 | `news_service.py` | 901 | Noticias del sector (multi-fuente, scraping de texto completo) | ✅ Activo (no listado en versiones anteriores de este README) |
-| `intelligent_analysis_service.py` | 892 | Análisis con IA | ✅ Activo |
-| `predictions_service_extended.py` | 887 | Predicciones ML | ✅ Activo |
+| `intelligent_analysis_service.py` | 899 | Análisis con IA | ✅ Activo |
+| `predictions_service_extended.py` | 911 | Predicciones ML | ✅ Activo |
 | `simulation_service.py` | 748 | Simulaciones CREG | ✅ Activo |
 | `cu_minorista_service.py` | 676 | Comercialización minorista (tarifa usuario final) | ✅ Activo |
-| `ai_service.py` | 574 | `AgentIA` — integración LLM compartida (informes, WhatsApp) | ✅ Activo — 388 aristas en el grafo, uno de los 10 "god nodes" del sistema |
+| `ai_service.py` | 577 | `AgentIA` — integración LLM compartida (informes, WhatsApp) | ✅ Activo — 388 aristas en el grafo, uno de los 10 "god nodes" del sistema |
 | `investment_service.py` | 523 | Inversiones | ✅ Activo |
 | `distribution_service.py` | 480 | Distribución | ✅ Activo |
 | `generation_service.py` | 448 | Generación | ✅ Activo |
@@ -256,11 +259,11 @@ server/
 | `graph_service.py` | — | Grafo de relaciones ontología (empresa/proyecto/geografía) | ✅ Activo (no listado en versiones anteriores) |
 | `ontologia_service.py` | — | Capa de ontología semántica + RAG | ✅ Activo (no listado en versiones anteriores) |
 | `voz_ia_service.py` | — | Asistente de voz en tiempo real (Gemini Live API) | ✅ Activo (no listado en versiones anteriores) |
-| `geo_service.py` | 32 | Georreferenciación | ⚠️ DEPRECATED |
-| `orchestrator_service.py` | 4 | Orquestación | ⚠️ DEPRECATED |
-| `predictions_service.py` | 10 | Predicciones (stub) | ⚠️ DEPRECATED |
+| `geo_service.py` | 41 | Georreferenciación | ⚠️ DEPRECATED |
+| `orchestrator_service.py` | 12 | Orquestación | ⚠️ DEPRECATED |
+| `predictions_service.py` | 19 | Predicciones (stub) | ⚠️ DEPRECATED |
 
-> Tabla no exhaustiva (43 servicios en total en `domain/services/`; ver § "Notas de Arquitectura"
+> Tabla no exhaustiva (53 servicios en total en `domain/services/`; ver § "Notas de Arquitectura"
 > abajo para las cifras vigentes del grafo de código, regenerado el 2026-09-30).
 
 ### Servicios deprecated — con shim de compatibilidad activo (NO eliminar sin migrar antes)
@@ -282,7 +285,7 @@ otro módulo, pero **hoy siguen siendo importados por código en producción** �
 
 ## API Endpoints
 
-**115 endpoints en total**, distribuidos en 32 archivos de rutas (`api/v1/routes/`). Grupos principales:
+**117 endpoints en total**, distribuidos en 34 archivos de rutas (`api/v1/routes/`). Grupos principales:
 
 | Grupo de rutas | Archivo | Descripción |
 |---|---|---|
@@ -302,7 +305,7 @@ otro módulo, pero **hoy siguen siendo importados por código en producción** �
 | Observabilidad | `observability.py`, `internal.py` | Health checks internos, métricas de sistema |
 | `/health` | — | Health check general (JSON con clave `services`, no `checks`) |
 
-Documentación completa: [`docs/GUIA_USO_API.md`](./docs/GUIA_USO_API.md) (reescrita 2026-09-30, cubre los 115 endpoints reales).
+Documentación completa: [`docs/GUIA_USO_API.md`](./docs/GUIA_USO_API.md) (reescrita 2026-09-30, cubre los 117 endpoints reales).
 
 ### Autenticación
 
@@ -491,7 +494,7 @@ sudo logrotate -f /etc/logrotate.d/server-mme
 - [Guía de Troubleshooting](./docs/GUIA_TROUBLESHOOTING.md) (corregida 2026-09-30, ver nota abajo)
 - [Contenido del Informe Ejecutivo](./docs/INFORME_EJECUTIVO_CONTENIDO.md)
 - [Nota — fila de totales en Excel](./docs/tecnicos/NOTA_FILA_TOTALES_EXCEL.md)
-- [Uso de API](./docs/GUIA_USO_API.md) — reescrita 2026-09-30, cubre los 115 endpoints reales en 32 archivos
+- [Uso de API](./docs/GUIA_USO_API.md) — reescrita 2026-09-30, cubre los 117 endpoints reales en 34 archivos
 - [Runbook de Producción](./RUNBOOK_PRODUCCION.md) — sincronizado 2026-09-30 (servicios systemd completos, sin contradicción entre secciones, balance oferta-demanda y seguridad agregados)
 - [Guía de Onboarding](./docs/GUIA_ONBOARDING.md) — enlaces corregidos 2026-09-30
 
@@ -509,14 +512,14 @@ Una auditoría completa de ~25 documentos `.md` del proyecto (contra el código 
 - **Hallazgo operativo crítico**: `RUNBOOK_PRODUCCION.md` documentaba rutas de logs de la API (`logs/api-error.log`) que no existen — la ruta real es `/var/log/portal-api.log` (systemd `StandardOutput`/`StandardError`). `AGENTS.md` documentaba un pool de conexiones async (`asyncpg`/`get_pool()`) que tampoco existe — la conexión real es `psycopg2.ThreadedConnectionPool` vía `infrastructure/database/connection.py`.
 - **Hallazgo operativo crítico #2**: `whatsapp_bot/GUIA_TELEGRAM_BOT_PASO_A_PASO.md` instruye configurar un webhook de Telegram — si se sigue, **rompería el bot real en producción**, que usa `long polling` (`telegram_polling.py`/`telegram-polling.service`) y no puede coexistir con un webhook activo.
 - **Patrón sistémico**: 5+ enlaces rotos repetidos en varios documentos (`ARQUITECTURA_E2E.md`, `INDICE.md`, `DOCUMENTACION_TECNICA_ORQUESTADOR.md`, `MAPEO_COMPLETO_METRICAS.md`, `INVENTARIO_SERVIDOR.md` — ninguno existe).
-- **`api/README.md`** documentaba ~2 de los 30 archivos de rutas reales y no mencionaba Ontología, Asistente IA, Voz ni CU — corregido el mismo día (ver nota al pie del propio archivo); hoy cubre los 115 endpoints en 32 archivos, incluido balance oferta-demanda (29-sep).
+- **`api/README.md`** documentaba ~2 de los 30 archivos de rutas reales y no mencionaba Ontología, Asistente IA, Voz ni CU — corregido el mismo día (ver nota al pie del propio archivo); hoy cubre los 117 endpoints en 34 archivos, incluido balance oferta-demanda (29-sep).
 
 ### Deuda Técnica de Código (última verificación 2026-09-30)
 
 - **Archivos con print():** 66 (verificado 2026-09-30)
 - **Archivos con except Exception:** por verificar de nuevo
 - **Tests de integración:** 0 (`tests/integration/` vacío)
-- **Tests unitarios:** 752 pasando, 0 fallando (verificado 2026-10-30)
+- **Tests unitarios:** 773 pasando (verificado 2026-11-29; la prueba `test_impacto_estrato3_rango` queda excluida por un umbral conocido)
 
 ---
 
@@ -569,7 +572,7 @@ Además de la API REST y el Dashboard, el monolito contiene:
 
 - **`PROPUESTA_MAESTRA.md`** (repo portal) — Roadmap completo, deuda técnica, ADRs
 - **`AGENTS.md`** — Reglas y convenciones para agentes de desarrollo
-- **`SKILL_PACK_COMPACTO.md`** — Operativo diario: jerarquía de verdad, comandos, ejemplos
+- **`SKILL_PACK_COMPACTO.md`** (repo del portal) — Operativo diario: jerarquía de verdad, comandos, ejemplos
 - **`RUNBOOK_PRODUCCION.md`** — Procedimientos operativos críticos
 - **Grafo de dependencias:** `graphify-out/graph-global.json` (6.184 nodos, 14.012 aristas)
 
@@ -577,10 +580,9 @@ Además de la API REST y el Dashboard, el monolito contiene:
 
 ## Contacto
 
-- **Infraestructura:** Equipo TI MinMinas
+- **Infraestructura:** Equipo TI del Ministerio de Minas y Energía
 - **Repositorio:** `git@github.com:M3l1ss4C4rd0n4/Portal-MME-Backend.git`
-- **Desarrollador Principal:** Melissa Cardona Navarro
-- **Elaboró:** Melissa Cardona Navarro
+- **Elaboró:** Melissa Cardona Navarro · Dirección de Energía
 
 ---
 

@@ -2,15 +2,15 @@
 
 > **Última actualización:** 2026-05-02 (creación) — **corregido 2026-09-01**: stack de BD real (psycopg2, no asyncpg), líneas reales de God Files, deuda técnica de tests ya resuelta  
 > **Framework:** SKILL_PACK_V4.1.md (Field Medic Framework — Jerarquía de Verdad + CDA + Ciclos + Hardware Physics)
-> **Ubicación:** `/home/admonctrlxm/server/SKILL_PACK_V4.1.md`  
-> Corregido 2026-09-01: la referencia anterior a una copia en `/home/admonctrlxm/portal-direccion-mme/SKILL_PACK_V4.1.md` era incorrecta — ese archivo no existe en el repo del frontend. Solo hay una copia, en este repo.
+> **Ubicación:** `~/server/SKILL_PACK_V4.1.md`  
+> Corregido 2026-09-01: la referencia anterior a una copia en `~/portal-direccion-mme/SKILL_PACK_V4.1.md` era incorrecta — ese archivo no existe en el repo del frontend. Solo hay una copia, en este repo.
 
 ## 🚨 PASO 0: LEER EL SKILL PACK COMPLETO
 
 **ANTES de cualquier acción en este proyecto, leer COMPLETAMENTE:**
 
 ```
-/home/admonctrlxm/server/SKILL_PACK_V4.1.md
+~/server/SKILL_PACK_V4.1.md
 ```
 
 **NO resumir. NO memorizar selectivamente. LEER COMPLETO.**
@@ -25,25 +25,25 @@ El framework NO es sugerencia. Es el **contrato** operacional.
 
 ## Stack
 
-- Python 3.11 + FastAPI + Dash (legacy dashboard)
+- Python 3.12 + FastAPI + Dash (legacy dashboard)
 - PostgreSQL vía `psycopg2.pool.ThreadedConnectionPool` — usar `_get_pool()` de `infrastructure/database/connection.py`
   (corregido 2026-09-01: la referencia anterior a `asyncpg`/`get_pool()` de `core/database/pool.py` era incorrecta —
   ese módulo no existe en el repo; el acceso real a datos es síncrono vía psycopg2, no asyncpg)
 - Redis (caché)
 - Celery + Celery Beat (tareas async + scheduling — RIESGO ALTO)
 - Systemd (4 servicios: `portal-api`, `dashboard-mme`, `whatsapp-bot`, `telegram-polling`)
-- Producción: `https://api.portaldireccionee.minenergia.gov.co`
+- Producción: `https://portaldireccionenergia.minenergia.gov.co/api`
 
 ## Ecosistema Completo
 
-Este repo es el **backend**. El **frontend** vive en `/home/admonctrlxm/portal-direccion-mme/` con su propio `AGENTS.md`.
+Este repo es el **backend**. El **frontend** vive en `~/portal-direccion-mme/` con su propio `AGENTS.md`.
 Cualquier cambio que afecte ambos (API contracts, DB schema, deploy coordinado) requiere leer AMBOS AGENTS.md.
 
 | Proyecto | Ruta | Stack | AGENTS.md |
 |---|---|---|---|
-| Backend (este) | `/home/admonctrlxm/server/` | Python 3.11 + FastAPI + Dash | Este archivo |
-| Frontend | `/home/admonctrlxm/portal-direccion-mme/` | Next.js 15 + React 19 | `portal-direccion-mme/AGENTS.md` |
-| WhatsApp Bot | `/home/admonctrlxm/server/whatsapp_bot/` | FastAPI (puerto 8001) | Este archivo |
+| Backend (este) | `~/server/` | Python 3.12 + FastAPI + Dash | Este archivo |
+| Frontend | `~/portal-direccion-mme/` | Next.js 16 + React 19 | `portal-direccion-mme/AGENTS.md` |
+| WhatsApp Bot | `~/server/whatsapp_bot/` | FastAPI (puerto 8001) | Este archivo |
 
 ## Servicios Systemd (9 servicios activos, verificado 2026-09-30)
 
@@ -59,7 +59,7 @@ Cualquier cambio que afecte ambos (API contracts, DB schema, deploy coordinado) 
 
 ## Roadmap y Decisiones Congeladas
 
-**Fuente de verdad:** `/home/admonctrlxm/portal-direccion-mme/PROPUESTA_MAESTRA.md`.
+**Fuente de verdad:** `~/portal-direccion-mme/PROPUESTA_MAESTRA.md`.
 
 Decisiones explícitamente **PAUSED** (NO tocar sin coordinación con equipo humano):
 - **DT-009 — Unificar `whatsapp_bot/venv/`**: El venv anidado del bot está hardcodeado en múltiples servicios systemd (`whatsapp-bot.service`, `telegram-polling.service`). La PROPUESTA_MAESTRA marca esta tarea como **PAUSED** porque requiere coordinación con el equipo de WhatsApp. Un agente que intente "limpiar el venv" o "unificar entornos" romperá los bots en producción.
@@ -96,7 +96,7 @@ Si un agente sugiere cualquiera de las acciones de arriba, mostrarle esta secci�
 ## Comandos de Baseline (N1 — ejecutar al inicio de cualquier tarea)
 
 ```bash
-cd /home/admonctrlxm/server
+cd ~/server
 pytest tests/ -q --tb=no
 curl -s http://localhost:8000/health | head -1
 sudo systemctl status portal-api.service --no-pager | grep "Active"
@@ -119,10 +119,10 @@ sudo systemctl status portal-api.service --no-pager | grep "Active"
 
 ```bash
 # Snapshot de tabla con método correcto (A/B/C/D automático)
-python3 /home/admonctrlxm/server/scripts/agent-tools/verify_table.py [nombre_tabla]
+python3 ~/server/scripts/agent-tools/verify_table.py [nombre_tabla]
 
 # Detección de ciclos estáticos y lógicos
-python3 /home/admonctrlxm/server/scripts/agent-tools/check_cycles.py domain.ServicioA domain.ServicioB
+python3 ~/server/scripts/agent-tools/check_cycles.py domain.ServicioA domain.ServicioB
 ```
 
 ---

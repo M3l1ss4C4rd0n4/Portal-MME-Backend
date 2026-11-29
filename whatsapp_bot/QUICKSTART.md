@@ -7,7 +7,7 @@ Esta guía te llevará de **0 a Bot de WhatsApp funcionando en 10 minutos**.
 ## ⚡ Opción 1: Inicio Ultra-Rápido (Recomendado)
 
 ```bash
-cd /home/admonctrlxm/server/whatsapp_bot
+cd ~/server/whatsapp_bot
 
 # 1. Setup automático
 ./setup.sh

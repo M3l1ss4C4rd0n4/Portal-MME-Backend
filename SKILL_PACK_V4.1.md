@@ -6,7 +6,7 @@
 > La física del hardware manda, y la aritmética de los LLMs miente.
 >
 > **Aplicable a:** Portal Dirección MME Backend (Python 3.11 + FastAPI, 48GB PostgreSQL, 64M+ rows, 0 FKs, god container 575 nodos)
-> **Frontend referencia:** `/home/admonctrlxm/portal-direccion-mme/SKILL_PACK_V4.1.md`
+> **Frontend referencia:** `~/portal-direccion-mme/SKILL_PACK_V4.1.md`
 
 ---
 
@@ -85,7 +85,7 @@ FASE 1: OBSERVAR → ¿Qué ESTADO observable tengo?
 └─ SIN este baseline escrito, las fases 6-7 fallarán (no hay qué comparar)
 
 FASE 2: PALPAR → ¿Qué puedo verificar con NIVEL 2 (AST)?
-├─ grep -rn "NombreServicio" /home/admonctrlxm/server/ --include="*.py" -B5 -A5
+├─ grep -rn "NombreServicio" ~/server/ --include="*.py" -B5 -A5
 ├─ python -c "from modulo import Clase; print(dir(Clase))" → /tmp/palpar_exports.txt
 ├─ python -m py_compile archivo.py
 ├─ Si toca imports: python -c "from A import X; from B import Y; print('OK')"
@@ -93,7 +93,7 @@ FASE 2: PALPAR → ¿Qué puedo verificar con NIVEL 2 (AST)?
 └─ Registrar: grep hallazgos en /tmp/palpar_*.txt
 
 FASE 3: MAPEAR → ¿Qué me dice el GRAFO como MAPA (no como VERDAD)?
-├─ cat /home/admonctrlxm/server/graphify-out/GRAPH_REPORT.md | head -80
+├─ cat ~/server/graphify-out/GRAPH_REPORT.md | head -80
 ├─ Identificar:
 │  ├─ Hubs (nodos con >20 aristas) — probable god file o god service
 │  ├─ Comunidades (clusters de nodos altamente acoplados)
@@ -931,7 +931,7 @@ Si hay discrepancia Y el método fue C o D:
 ### 9.2 Protocolo para ETLs
 
 1. IDENTIFICAR si corre en Celery Beat:
-   grep -r "nombre_etl" /home/admonctrlxm/server/tasks/
+   grep -r "nombre_etl" ~/server/tasks/
    → Si aparece: RIESGO MÁXIMO
 
 2. EJECUTAR EN TABLA DE PRUEBA:
@@ -1034,8 +1034,8 @@ check_orphans() {
 # ═══ NIVEL 1: RUNTIME ═══
 
 # Tests
-cd /home/admonctrlxm/server && pytest tests/ -q --tb=no
-cd /home/admonctrlxm/portal-direccion-mme && npm run build 2>&1 | tail -5
+cd ~/server && pytest tests/ -q --tb=no
+cd ~/portal-direccion-mme && npm run build 2>&1 | tail -5
 
 # Health
 curl -s http://localhost:8000/health | head -1
@@ -1056,7 +1056,7 @@ journalctl -u portal-api.service --no-pager -n 30
 # ═══ NIVEL 2: AST ═══
 
 # Imports reales
-grep -rn "from domain.services.X import" /home/admonctrlxm/server/ --include="*.py"
+grep -rn "from domain.services.X import" ~/server/ --include="*.py"
 
 # Verificar import sin error circular
 python3 -c "from domain.services.X import X; print('OK')"
@@ -1066,10 +1066,10 @@ python3 -m py_compile archivo.py
 
 # ═══ NIVEL 3: INFERENCIA ═══
 
-cat /home/admonctrlxm/server/graphify-out/GRAPH_REPORT.md | head -80
+cat ~/server/graphify-out/GRAPH_REPORT.md | head -80
 
-/home/admonctrlxm/.graphify-venv/bin/graphify query "dependencias de X" \
-  --graph /home/admonctrlxm/server/graphify-out/graph.json --budget 3000
+~/.graphify-venv/bin/graphify query "dependencias de X" \
+  --graph ~/server/graphify-out/graph.json --budget 3000
 
 # ═══ CICLOS (Skill 1.3) ═══
 
@@ -1162,7 +1162,7 @@ SI PASA → Crear en la ubicación correcta (ver 11.3).
 ### 11.3 Ubicación Canónica de Documentación (NO inventar rutas)
 
 ```
-/home/admonctrlxm/server/
+~/server/
 ├── README.md                    # Estado actual del backend (qué es, cómo levantarlo, stack)
 ├── AGENTS.md                    # Reglas para agentes (se actualiza con cada cambio arquitectónico)
 ├── SKILL_PACK_V4.1.md          # Este framework (NO editar a menos que sea actualización global)
@@ -1175,13 +1175,13 @@ SI PASA → Crear en la ubicación correcta (ver 11.3).
 │       └── 002-consolidacion-etl.md
 └── [NO otros .md fuera de estas ubicaciones]
 
-/home/admonctrlxm/portal-direccion-mme/
+~/portal-direccion-mme/
 ├── README.md                    # Estado actual del frontend
 ├── AGENTS.md                    # Reglas para agentes
 ├── SKILL_PACK_V4.1.md          # Este framework (referencia compartida)
 └── [NO otros .md fuera de estas ubicaciones]
 
-/home/admonctrlxm/documentacion-tecnica/
+~/documentacion-tecnica/
 ├── PROPUESTA_MAESTRA.md         # Estado actual completo + roadmap (documento vivo)
 ├── SKILL_PACK_CLAUDE.md         # Este archivo
 ├── SKILL_PACK_KIMI.md           # Skill pack específico para Kimi
@@ -1199,7 +1199,7 @@ SI PASA → Crear en la ubicación correcta (ver 11.3).
 AL INICIO DE CADA SESIÓN DE TRABAJO:
 
 1. ESCANEAR basura documental:
-   find /home/admonctrlxm/server -name "*.md" -newer /home/admonctrlxm/server/AGENTS.md \
+   find ~/server -name "*.md" -newer ~/server/AGENTS.md \
      ! -path "*/docs/*" ! -name "README.md" ! -name "AGENTS.md" ! -name "SKILL_PACK_V4.1.md"
    → Cualquier .md fuera de docs/ que no sea README, AGENTS ni SKILL_PACK es sospechoso
    → Leerlo. Si es basura: eliminar.

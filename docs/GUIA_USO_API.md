@@ -12,7 +12,7 @@ cada dominio.
 
 El servidor FastAPI está **funcionando correctamente** en:
 - **URL Base:** `http://localhost:8000` (local, atado a loopback desde el 29-sep — no alcanzable
-  directamente desde fuera del servidor) / `https://portaldireccionee.minenergia.gov.co` (público,
+  directamente desde fuera del servidor) / `https://portaldireccionenergia.minenergia.gov.co` (público,
   vía `nginx`; `portalenergetico.minenergia.gov.co` es el Portal Energético, un dominio distinto)
 - **Documentación Swagger:** `http://localhost:8000/api/docs`
 - **Documentación ReDoc:** `http://localhost:8000/api/redoc`
@@ -48,7 +48,7 @@ real y binding a `0.0.0.0` revertiría el cierre de seguridad del 29-sep.
 ### **Inicio manual (solo desarrollo local)**
 
 ```bash
-cd /home/admonctrlxm/server
+cd ~/server
 source venv/bin/activate
 
 export DASH_ENV=development
@@ -224,7 +224,7 @@ curl -X POST http://localhost:8000/api/v1/chatbot/orchestrator \
 ### **Error: "No module named uvicorn"**
 
 ```bash
-cd /home/admonctrlxm/server
+cd ~/server
 source venv/bin/activate
 pip install -r requirements.txt
 ```
@@ -331,7 +331,7 @@ sudo journalctl -u portal-api.service -f
 ║  🔍 Validación Pydantic automática                        ║
 ║  📈 Disponible 24/7 con systemd (sin Gunicorn)            ║
 ║                                                          ║
-║  🌐 Público: https://portaldireccionee.minenergia.gov.co ║
+║  🌐 Público: https://portaldireccionenergia.minenergia.gov.co ║
 ║  📖 Docs: http://localhost:8000/api/docs                 ║
 ╚════════════════════════════════════════════════════════╝
 ```

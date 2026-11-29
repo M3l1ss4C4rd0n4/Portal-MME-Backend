@@ -2,7 +2,7 @@
 
 **Última actualización de este documento**: 2026-09-01, reescrito directamente contra `crontab -l` real (el documento anterior decía "7 entradas" en el encabezado y "9 cron jobs" en el pie, ninguno de los dos correcto — el crontab real tenía 31 entradas (hoy, 2026-09-30, tiene **33**: se agregaron el refresco diario del balance oferta-demanda y el backup completo semanal)).
 
-**Fuente de verdad**: `crontab -l` (usuario `admonctrlxm`, el mismo que corre `portal-api.service`). Este documento es un snapshot legible de esa salida — si difieren, `crontab -l` manda.
+**Fuente de verdad**: `crontab -l` (usuario del servicio, el mismo que corre `portal-api.service`). Este documento es un snapshot legible de esa salida — si difieren, `crontab -l` manda.
 
 > Nota de arquitectura: esto es el cron del **sistema operativo** — no confundir con **Celery Beat** (`server/tasks/__init__.py::beat_schedule`), un scheduler completamente distinto que corre dentro de `celery-beat.service` y programa tareas como el sanador de vistas de la ontología, diagnósticos IA de HomeSlider, vigilancia normativa CREG, etc. Ambos coexisten en este servidor; ver `RUNBOOK_PRODUCCION.md` §2 para el detalle de Celery Beat.
 
@@ -101,10 +101,10 @@
 crontab -l
 
 # Log ETL principal en tiempo real
-tail -f /home/admonctrlxm/server/logs/etl_postgresql_cron.log
+tail -f ~/server/logs/etl_postgresql_cron.log
 
 # Buscar errores / bloqueos de validación
-grep -E '🛑|ERROR UNIDAD|Inserción BLOQUEADA' /home/admonctrlxm/server/logs/etl_postgresql_cron.log | tail -20
+grep -E '🛑|ERROR UNIDAD|Inserción BLOQUEADA' ~/server/logs/etl_postgresql_cron.log | tail -20
 
 # Verificar última fecha en BD
 psql -U postgres -h localhost -d portal_energetico -c "SELECT MAX(fecha::date) FROM metrics WHERE metrica = 'Gene';"
@@ -117,7 +117,7 @@ grep CRON /var/log/syslog | tail -20
 ## ⚡ Ejecución manual
 
 ```bash
-cd /home/admonctrlxm/server
+cd ~/server
 
 python3 etl/etl_todas_metricas_xm.py --dias 7                    # normal
 python3 etl/etl_todas_metricas_xm.py --dias 7 --metrica Gene     # una métrica

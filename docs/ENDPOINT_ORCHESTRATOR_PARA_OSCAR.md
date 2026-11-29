@@ -13,9 +13,9 @@
 
 ### URL Base
 ```
-https://portaldireccionee.minenergia.gov.co/api/v1/chatbot/orchestrator
+https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator
 ```
-> Corregido 2026-09-01: el dominio real de producción es `portaldireccionee.minenergia.gov.co` (alias `portalviceministerioenergia.minenergia.gov.co`) — `portalenergetico.minenergia.gov.co` es un dominio legado, verificar con Oscar cuál está usando su integración real antes de asumir que sigue vigente.
+> **Actualizado 2026-11-29:** el dominio vigente del portal es `portaldireccionenergia.minenergia.gov.co`. Los dominios `portaldireccionee` y `portalenergetico` ya no resuelven. Si la integración de Oscar usa otra URL, confirmarla con él antes de asumir que sigue vigente.
 
 **Método:** `POST`  
 **Disponibilidad:** 24/7 (Servicio systemd con auto-restart)  
@@ -111,7 +111,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 public class OrchestratorClient {
-    private static final String BASE_URL = "https://portalenergetico.minenergia.gov.co";
+    private static final String BASE_URL = "https://portaldireccionenergia.minenergia.gov.co";
     private static final String API_KEY = "MME2026_SECURE_KEY";
     private static final HttpClient client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
@@ -263,7 +263,7 @@ import java.util.Map;
 public class OrchestratorService {
     
     private final RestTemplate restTemplate;
-    private static final String BASE_URL = "https://portalenergetico.minenergia.gov.co/api/v1/chatbot";
+    private static final String BASE_URL = "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot";
     private static final String API_KEY = "MME2026_SECURE_KEY";
     
     public OrchestratorService() {
@@ -324,7 +324,7 @@ public class OrchestratorService {
 
 **Request:**
 ```bash
-curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: MME2026_SECURE_KEY" \
   -d '{
@@ -364,7 +364,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
 
 **Request:**
 ```bash
-curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: MME2026_SECURE_KEY" \
   -d '{
@@ -409,7 +409,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
 
 **Request:**
 ```bash
-curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: WRONG_KEY" \
   -d '{
@@ -430,7 +430,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
 
 **Request:**
 ```bash
-curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: MME2026_SECURE_KEY" \
   -d '{
@@ -485,7 +485,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
 ### Disponibilidad 24/7
 - **Servicio:** systemd (portal-api.service)
 - **Auto-restart:** Habilitado
-- **Logs:** `/home/admonctrlxm/server/logs/`
+- **Logs:** `~/server/logs/`
   - `api-access.log` - Logs de acceso
   - `api-error.log` - Logs de errores
 - **Monitoreo:** Health check en `/api/v1/chatbot/health`
@@ -498,7 +498,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
 
 **URL:**
 ```
-GET https://portalenergetico.minenergia.gov.co/api/v1/chatbot/health
+GET https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/health
 ```
 
 **Headers:** NO requiere API Key
@@ -515,7 +515,7 @@ GET https://portalenergetico.minenergia.gov.co/api/v1/chatbot/health
 
 **Ejemplo curl:**
 ```bash
-curl -X GET "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/health"
+curl -X GET "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/health"
 ```
 
 ---
@@ -524,17 +524,17 @@ curl -X GET "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/health"
 
 ### Swagger UI
 ```
-https://portalenergetico.minenergia.gov.co/api/docs
+https://portaldireccionenergia.minenergia.gov.co/api/docs
 ```
 
 ### ReDoc
 ```
-https://portalenergetico.minenergia.gov.co/api/redoc
+https://portaldireccionenergia.minenergia.gov.co/api/redoc
 ```
 
 ### OpenAPI Schema (JSON)
 ```
-https://portalenergetico.minenergia.gov.co/api/openapi.json
+https://portaldireccionenergia.minenergia.gov.co/api/openapi.json
 ```
 
 ---
@@ -621,7 +621,7 @@ public class RetryStrategy {
 ### Comando curl (Terminal Linux/Mac)
 ```bash
 # Test básico
-curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: MME2026_SECURE_KEY" \
   -d '{
@@ -631,7 +631,7 @@ curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestr
   }' | jq .
 
 # Medir tiempo de respuesta
-time curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator" \
+time curl -X POST "https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: MME2026_SECURE_KEY" \
   -d '{
@@ -643,7 +643,7 @@ time curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orc
 
 ### Test desde Postman
 1. **Method:** POST
-2. **URL:** `https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator`
+2. **URL:** `https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator`
 3. **Headers:**
    - `Content-Type: application/json`
    - `X-API-Key: MME2026_SECURE_KEY`
@@ -660,10 +660,8 @@ time curl -X POST "https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orc
 
 ## 📞 Contacto y Soporte
 
-**Equipo:** Portal Energético MME  
-**Servidor:** `portalenergetico.minenergia.gov.co`  
-**IP:** `172.17.0.46` (interna)  
-**Dominio Público:** `https://portalenergetico.minenergia.gov.co`  
+**Equipo:** Dirección de Energía — Ministerio de Minas y Energía  
+**Dominio público:** `https://portaldireccionenergia.minenergia.gov.co`  
 
 ### Para Reportar Problemas
 1. Verificar health endpoint primero
@@ -697,7 +695,7 @@ Antes de integrar en producción, verificar:
 
 **✅ TODO LISTO PARA CONSUMO DESDE JAVA**
 
-1. **Endpoint público accesible:** `https://portalenergetico.minenergia.gov.co/api/v1/chatbot/orchestrator`
+1. **Endpoint público accesible:** `https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator`
 2. **Disponibilidad:** 24/7 con systemd y auto-restart
 3. **Seguridad:** API Key validation activada
 4. **Documentación:** Swagger UI disponible
