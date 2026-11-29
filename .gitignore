@@ -258,3 +258,6 @@ etl/.alertas_bloqueo_estado.json
 # Informe Semanal de Dirección de Energía: HTML, PDF, JSON y la constancia de
 # envío los produce la tarea del viernes. Son salida, no código.
 data/informes_direccion_energia/
+
+# Metadato de caché del informe de empalme (lo reescribe reports.py en cada descarga)
+cache/informe_empalme/*.meta.json

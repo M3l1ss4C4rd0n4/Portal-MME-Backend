@@ -1,0 +1,18 @@
+[Unit]
+Description=Portal MME - FastAPI REST API
+After=network.target redis-server.service postgresql@16-main.service
+Wants=redis-server.service postgresql@16-main.service
+
+[Service]
+Type=simple
+User=admonctrlxm
+WorkingDirectory=/home/admonctrlxm/server
+Environment=PATH=/home/admonctrlxm/server/venv/bin:/usr/bin
+ExecStart=/home/admonctrlxm/server/venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/portal-api.log
+StandardError=append:/var/log/portal-api.log
+
+[Install]
+WantedBy=multi-user.target
