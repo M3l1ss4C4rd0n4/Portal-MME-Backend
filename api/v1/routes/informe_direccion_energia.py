@@ -2,6 +2,7 @@
 
 GET /v1/informe-direccion-energia            → HTML interactivo
 GET /v1/informe-direccion-energia?formato=pdf → PDF
+GET /v1/informe-direccion-energia?formato=json → datos (los dibuja el portal como tablero)
 GET /v1/informe-direccion-energia/estado      → metadatos (JSON)
 
 Sirve el artefacto que deja la tarea del viernes a las 7:00. Entre semana no
@@ -31,7 +32,8 @@ _SIN_CACHE = {"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": 
 def _resolver(extension: str) -> tuple[bytes | None, date | None, bool]:
     """Devuelve (contenido, fecha del archivo, es_de_hoy)."""
     hoy = date.today()
-    ruta_hoy = servicio.ruta_html(hoy) if extension == "html" else servicio.ruta_pdf(hoy)
+    rutas = {"html": servicio.ruta_html, "pdf": servicio.ruta_pdf, "json": servicio.ruta_json}
+    ruta_hoy = rutas[extension](hoy)
     if ruta_hoy.is_file():
         return ruta_hoy.read_bytes(), hoy, True
 
@@ -45,11 +47,11 @@ def _resolver(extension: str) -> tuple[bytes | None, date | None, bool]:
     return respaldo.read_bytes(), fecha, False
 
 
-@router.get("", summary="Informe Semanal de Dirección de Energía (HTML o PDF)")
+@router.get("", summary="Informe Semanal de Dirección de Energía (HTML, PDF o datos JSON)")
 @limiter.limit("30/minute")
 async def obtener_informe(
     request: Request,
-    formato: str = Query("html", pattern="^(html|pdf)$"),
+    formato: str = Query("html", pattern="^(html|pdf|json)$"),
     api_key: str = Depends(get_api_key),
 ):
     contenido, fecha, es_de_hoy = _resolver(formato)
@@ -79,6 +81,9 @@ async def obtener_informe(
             media_type="application/pdf",
             headers={**cabeceras, "Content-Disposition": f'inline; filename="{nombre}"'},
         )
+
+    if formato == "json":
+        return Response(content=contenido, media_type="application/json", headers=cabeceras)
 
     return HTMLResponse(content=contenido.decode("utf-8"), headers=cabeceras)
 
