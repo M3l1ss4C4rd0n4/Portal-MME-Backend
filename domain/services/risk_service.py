@@ -42,7 +42,8 @@ class RiskService(BaseRepository):
 
     def _get_features_cronograma_obra(self) -> pd.DataFrame:
         query = """
-            SELECT ejecutor, contrato, municipio,
+            -- contrato llega del Excel como número (2055.0): se muestra sin el «.0» sobrante.
+            SELECT ejecutor, regexp_replace(contrato::text, '[.]0+$', '') AS contrato, municipio,
                    count(*) AS n_items,
                    count(*) FILTER (WHERE fecha_final < now()) AS items_vencidos,
                    count(*) FILTER (
