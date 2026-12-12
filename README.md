@@ -36,7 +36,7 @@ API REST + Dashboard Analítico + ETL Pipeline
 
 Servidor backend multi-propósito para el Portal de Dirección MME. Proporciona:
 
-- **API REST** (FastAPI): **117 endpoints** en 34 archivos de rutas (`api/v1/routes/`) para consumo del frontend Next.js y de la app móvil EnergIA, incluyendo el tablero de balance oferta-demanda del SIN (5 endpoints, 29-sep)
+- **API REST** (FastAPI): **111 endpoints** en 34 archivos de rutas (`api/v1/routes/`) para consumo del frontend Next.js y de la app móvil EnergIA, incluyendo el tablero de balance oferta-demanda del SIN (5 endpoints, 29-sep)
 - **Dashboard Analítico** (Dash): tableros interactivos legacy
 - **ETL Pipeline**: Extracción automática de datos de XM, IDEAM, OneDrive/SharePoint, despacho diario XM en PDF, hidrocarburos (Excel + scraping de precios WTI/Brent), y normativa CREG/UPME/MME (scraping de gestores normativos oficiales)
 - **Sistema de Alertas**: Notificaciones Telegram/email basadas en anomalías, con marco regulatorio explícito (Índice NE/HSIN/PBP citando resoluciones CREG) y vigilancia automática de cambios normativos. Desde el 30-oct, los avisos puramente técnicos (latidos, ETL) se enrutan solo a desarrollo (`sql/migrations/050_avisos_tecnicos_solo_a_desarrollo.sql`), separados de las alertas operativas del SIN.
@@ -53,7 +53,7 @@ Servidor backend multi-propósito para el Portal de Dirección MME. Proporciona:
 
 - **498 archivos Python** (excluyendo entornos virtuales)
 - **53 servicios de dominio** (`domain/services/*.py`, nivel raíz — sin contar subcarpetas `orchestrator/`, `report_chapters/`)
-- **117 endpoints REST** en 34 archivos de rutas (incluye el Informe de Dirección de Energía, agregado el 30-oct)
+- **111 endpoints REST** en 34 archivos de rutas (incluye el Informe de Dirección de Energía, agregado el 30-oct)
 - **50 migraciones SQL** (`sql/migrations/`)
 - **773 pruebas pasando** (verificado 2026-11-29 con `pytest tests/ -q`; la única falla es `test_impacto_estrato3_rango`, excluida por un umbral conocido). Línea de resumen real: `1 failed, 773 passed, 10 deselected, 114 warnings in 33.19s`
 - **4 archivos de contratos de dominio** (`domain/interfaces/`) con inyección de dependencias activa
@@ -83,7 +83,7 @@ restringido a los dominios del Ministerio. Ver `api/dependencies.py`.
 ├─────────────────────────────────────────────────────────────┤
 │  api/main.py (FastAPI)              app.py (Dash)          │
 │  ├── Puerto: 8000                   ├── Puerto: 8050       │
-│  ├── 117 endpoints REST             └── Tableros Dash      │
+│  ├── 111 endpoints REST             └── Tableros Dash      │
 │  └── Autenticación X-API-Key                                │
 └──────────────────────────┬──────────────────────────────────┘
                            │
@@ -151,7 +151,7 @@ restringido a los dominios del Ministerio. Ver `api/dependencies.py`.
 server/
 ├── api/                          (57 archivos)
 │   ├── main.py                   → Entry point FastAPI
-│   ├── v1/routes/                → 117 endpoints REST
+│   ├── v1/routes/                → 111 endpoints REST
 │   │   ├── restrictions.py
 │   │   ├── distribution.py
 │   │   ├── system.py
@@ -285,7 +285,7 @@ otro módulo, pero **hoy siguen siendo importados por código en producción** �
 
 ## API Endpoints
 
-**117 endpoints en total**, distribuidos en 34 archivos de rutas (`api/v1/routes/`). Grupos principales:
+**111 endpoints en total**, distribuidos en 34 archivos de rutas (`api/v1/routes/`). Grupos principales:
 
 | Grupo de rutas | Archivo | Descripción |
 |---|---|---|
@@ -305,7 +305,7 @@ otro módulo, pero **hoy siguen siendo importados por código en producción** �
 | Observabilidad | `observability.py`, `internal.py` | Health checks internos, métricas de sistema |
 | `/health` | — | Health check general (JSON con clave `services`, no `checks`) |
 
-Documentación completa: [`docs/GUIA_USO_API.md`](./docs/GUIA_USO_API.md) (reescrita 2026-09-30, cubre los 117 endpoints reales).
+Documentación completa: [`docs/GUIA_USO_API.md`](./docs/GUIA_USO_API.md) (reescrita 2026-09-30, cubre los endpoints reales).
 
 ### Autenticación
 
@@ -494,7 +494,7 @@ sudo logrotate -f /etc/logrotate.d/server-mme
 - [Guía de Troubleshooting](./docs/GUIA_TROUBLESHOOTING.md) (corregida 2026-09-30, ver nota abajo)
 - [Contenido del Informe Ejecutivo](./docs/INFORME_EJECUTIVO_CONTENIDO.md)
 - [Nota — fila de totales en Excel](./docs/tecnicos/NOTA_FILA_TOTALES_EXCEL.md)
-- [Uso de API](./docs/GUIA_USO_API.md) — reescrita 2026-09-30, cubre los 117 endpoints reales en 34 archivos
+- [Uso de API](./docs/GUIA_USO_API.md) — reescrita 2026-09-30, cubre los endpoints reales en 34 archivos
 - [Runbook de Producción](./RUNBOOK_PRODUCCION.md) — sincronizado 2026-09-30 (servicios systemd completos, sin contradicción entre secciones, balance oferta-demanda y seguridad agregados)
 - [RunBook operativo](./docs/RUNBOOK.md) — **agregado 2026-12-11**: despliegue, reinicio tras un commit, tipos de aviso técnico, respaldos, credenciales por nombre y traspaso
 - [Inventario de servicios](./docs/INVENTARIO_SERVICIOS.md) — **agregado 2026-12-11**: servicio, puerto, unidad, responsable y verificación de salud
@@ -515,7 +515,7 @@ Una auditoría completa de ~25 documentos `.md` del proyecto (contra el código 
 - **Hallazgo operativo crítico**: `RUNBOOK_PRODUCCION.md` documentaba rutas de logs de la API (`logs/api-error.log`) que no existen — la ruta real es `/var/log/portal-api.log` (systemd `StandardOutput`/`StandardError`). `AGENTS.md` documentaba un pool de conexiones async (`asyncpg`/`get_pool()`) que tampoco existe — la conexión real es `psycopg2.ThreadedConnectionPool` vía `infrastructure/database/connection.py`.
 - **Hallazgo operativo crítico #2**: `whatsapp_bot/GUIA_TELEGRAM_BOT_PASO_A_PASO.md` instruye configurar un webhook de Telegram — si se sigue, **rompería el bot real en producción**, que usa `long polling` (`telegram_polling.py`/`telegram-polling.service`) y no puede coexistir con un webhook activo.
 - **Patrón sistémico**: 5+ enlaces rotos repetidos en varios documentos (`ARQUITECTURA_E2E.md`, `INDICE.md`, `DOCUMENTACION_TECNICA_ORQUESTADOR.md`, `MAPEO_COMPLETO_METRICAS.md`, `INVENTARIO_SERVIDOR.md` — ninguno existe).
-- **`api/README.md`** documentaba ~2 de los 30 archivos de rutas reales y no mencionaba Ontología, Asistente IA, Voz ni CU — corregido el mismo día (ver nota al pie del propio archivo); hoy cubre los 117 endpoints en 34 archivos, incluido balance oferta-demanda (29-sep).
+- **`api/README.md`** documentaba ~2 de los 30 archivos de rutas reales y no mencionaba Ontología, Asistente IA, Voz ni CU — corregido el mismo día (ver nota al pie del propio archivo); hoy cubre los 111 endpoints en 34 archivos, incluido balance oferta-demanda (29-sep).
 
 ### Deuda Técnica de Código (última verificación 2026-09-30)
 

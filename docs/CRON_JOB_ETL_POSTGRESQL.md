@@ -1,6 +1,6 @@
 # ⏰ Cron Jobs — Portal Energético MME
 
-**Última actualización de este documento**: 2026-12-11, contra `crontab -l` real. El crontab tiene **39 entradas** (2026-09-30 tenía 33): se agregaron los tres cubos OLAP de SICOM (lunes a sábado y domingo) y los monitores de portal. El documento anterior decía "7 entradas" en un encabezado y "9 cron jobs" en el pie; ninguno era correcto.
+**Última actualización de este documento**: 2026-12-12, contra `crontab -l` real después del mantenimiento. Se corrigió la duplicación del minuto 30 y se agregó `timeout 30 min` + `flock` a las tareas largas. El crontab tiene **39 entradas** (2026-09-30 tenía 33): se agregaron los tres cubos OLAP de SICOM (lunes a sábado y domingo) y los monitores de portal. El documento anterior decía "7 entradas" en un encabezado y "9 cron jobs" en el pie; ninguno era correcto.
 
 **Fuente de verdad**: `crontab -l` (usuario del servicio, el mismo que corre `portal-api.service`). Este documento es un snapshot legible de esa salida — si difieren, `crontab -l` manda.
 
@@ -15,7 +15,7 @@
 | Horario | Script | Descripción | Log |
 |---|---|---|---|
 | Diario 6:30 AM | `etl/etl_transmision.py --days 7 --clean` | Líneas de transmisión SIMEN | `logs/etl/transmision.log` |
-| Cada 6h (0:00/0:30, 6:00/6:30, 12:00/12:30, 18:00/18:30) | `etl/etl_todas_metricas_xm.py --dias 7` | ETL principal — todas las métricas XM (~193 códigos) | `logs/etl_postgresql_cron.log` |
+| Cada 6 h (0:00, 6:00, 12:00, 18:00; `timeout 30 min` + `flock`) | `etl/etl_todas_metricas_xm.py --dias 7` | ETL principal — todas las métricas XM (~193 códigos) | `logs/etl_postgresql_cron.log` |
 | Cada 3 días 2:30 AM | `scripts/actualizar_predicciones.sh` | Reentrenamiento de predicciones ML (Prophet+SARIMAX) | — |
 | Diario 22:00 | `scripts/monitor_predictions_quality.py` | Verifica predicciones vs. datos reales ya conocidos (MAPE ex-post), envía alertas de drift | `logs/etl/quality_monitor.log` |
 | Diario 12:30 PM | `etl/etl_despacho_diario.py` | Disponibilidad de plantas + precio predespacho ideal | `logs/etl/despacho_diario_cron.log` |
@@ -31,7 +31,7 @@
 | Cada 6h, min 45 | `etl/etl_loss_metrics.py` | Métricas de pérdidas, ventana móvil 15 días |
 | Cada 6h, min 35 | `etl/etl_xm_to_postgres.py` | `metrics_hourly` incremental, ventana móvil 10 días |
 | Cada 6h, min 50 | `etl/etl_losses_detailed.py` | Pérdidas no técnicas (PNT) detallado, incremental |
-| Cada 6h (0,30 0,6,12,18) | `etl/etl_anomalies_pnt.py` | Detección de anomalías PNT vía Isolation Forest → tabla `anomalies` |
+| Cada 6 h (0 0,6,12,18; `timeout 30 min` + `flock`) | `etl/etl_anomalies_pnt.py` | Detección de anomalías PNT vía Isolation Forest → tabla `anomalies` |
 | Diario 01:15 | `scripts/refrescar_balance_oferta_demanda_diario.py --desde-ultima-fecha` | Resumen diario precalculado del tablero Balance Oferta-Demanda (migración 044) — agregado de nuevo (29-sep) |
 
 ### Clima e índices climáticos (mensuales — alineados a la fecha de publicación real de cada fuente)
@@ -97,7 +97,7 @@ que quedaron resueltos está en `SICOM_HIDROCARBUROS.md`.
 
 | Parámetro | Valor |
 |---|---|
-| Frecuencia | Cada 6 horas, en `:00` y `:30` (`0,30 0,6,12,18 * * *`) |
+| Frecuencia | Cada 6 horas, en `:00` (`0 0,6,12,18 * * *`), con `timeout 30 min` y `flock` |
 | Script | `etl/etl_todas_metricas_xm.py` |
 | Ventana | `--dias 7` |
 | Validación | Pre-insert con `etl/etl_rules.py` |

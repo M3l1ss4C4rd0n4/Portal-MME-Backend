@@ -2,7 +2,7 @@
 
 ## Información para Oscar (Servidor Java)
 
-**Fecha:** 9 de febrero de 2026 (actualizado 20 de febrero de 2026)  
+**Fecha:** 9 de febrero de 2026 (actualizado 20 de febrero de 2026 y 12 de diciembre de 2026)  
 **Destinatario:** Oscar (Equipo Chatbot Java)  
 **Propósito:** Consumir orquestador de alertas desde servidor externo  
 **Versión:** 1.1

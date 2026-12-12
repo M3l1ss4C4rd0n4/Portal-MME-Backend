@@ -1,12 +1,12 @@
 # Portal Energético MME — RunBook de Producción
 
 > **Versión:** 1.3.0  
-> **Fecha:** 2026-07-06 (creación) — **corregido 2026-09-01**: Celery Beat, logs reales, `/health` real, umbrales P_NT/Embalses — **actualizado 2026-11-29**: vigía de la Senda oficial de XM, cifras del código y rutas de ejemplo sin datos del servidor  
+> **Fecha:** 2026-07-06 (creación) — **corregido 2026-09-01**: Celery Beat, logs reales, `/health` real, umbrales P_NT/Embalses — **actualizado 2026-11-29**: vigía de la Senda oficial de XM, cifras del código y rutas de ejemplo sin datos del servidor — **revisado 2026-12-12**: cron, servicios y documentación  
 > **Audiencia:** Equipo de operaciones  
 > **Servidor:** servidor de producción (Azure VM, Ubuntu)  
 > **Elaboró:** Melissa Cardona Navarro · Dirección de Energía
 
-> **Nota 2026-12-11:** este documento conserva el detalle de API, endpoints de monitoreo y
+> **Nota 2026-12-12:** este documento conserva el detalle de API, endpoints de monitoreo y
 > base de datos. La operación del día a día (despliegue, reinicio tras un commit, tipos de
 > aviso técnico, respaldos y credenciales por nombre) está consolidada en
 > [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) y [`docs/INVENTARIO_SERVICIOS.md`](./docs/INVENTARIO_SERVICIOS.md).

@@ -25,7 +25,14 @@ punto de partida para un traspaso.
 
 ---
 
-## 0. Estado actual (verificado el 11-dic-2026)
+## 0. Estado actual (verificado el 12-dic-2026)
+
+> **Sesión de mantenimiento del 12-dic-2026:** se detuvieron 18 procesos de ETL colgados (el más
+> antiguo de 184 días); el cron de métricas y anomalías quedó en 4 corridas diarias
+> (`0 0,6,12,18`) con `timeout 30 min` y `flock`, y la transmisión también. journald quedó en
+> 477 MB, la caché de apt en 28 KB y el disco en 111 GB usados. Los 14 servicios de aplicación
+> quedaron activos, el portal/API/tablero en 200 y los latidos en 23/24 (el único rojo es la
+> Senda, esperando a XM).
 
 - **Dominio público vigente:** `portaldireccionenergia.minenergia.gov.co`. Los dominios
   `portaldireccionee` ya no resuelve; `portalenergetico` sigue vivo como portal legado (200 por
@@ -81,14 +88,14 @@ Celery Beat. No son intercambiables.
 
 ### 2.1 Cron del sistema operativo
 
-`crontab -l` tiene **39 entradas** al 11-dic-2026. Resumen por grupo:
+`crontab -l` tiene **39 entradas** al 12-dic-2026. Resumen por grupo:
 
 | Horario | Qué corre | Log |
 |---|---|---|
 | Diario 06:30 | `etl_transmision.py --days 7 --clean` | `logs/etl/transmision.log` |
-| Cada 6 h (min 0 y 30) | `etl_todas_metricas_xm.py --dias 7` | `logs/etl_postgresql_cron.log` |
+| Cada 6 h (min 0; timeout 30 min + flock) | `etl_todas_metricas_xm.py --dias 7` | `logs/etl_postgresql_cron.log` |
 | Cada 6 h, min 35/40/45/50 | Métricas derivadas: comercial, restricciones, pérdidas, PNT y `metrics_hourly` | `logs/etl/*_cron.log` |
-| Cada 6 h | `etl_anomalies_pnt.py` (Isolation Forest) | `logs/etl/anomalies_pnt_cron.log` |
+| Cada 6 h (min 0; timeout 30 min + flock) | `etl_anomalies_pnt.py` (Isolation Forest) | `logs/etl/anomalies_pnt_cron.log` |
 | Cada 3 días 02:30 | `actualizar_predicciones.sh` (reentrenamiento) | — |
 | Diario 01:15 | `refrescar_balance_oferta_demanda_diario.py` | `logs/balance_oferta_demanda_diario.log` |
 | Diario 04:02 | `etl_sharepoint_sync.py` (8 Excel de SharePoint) | `logs/etl_sharepoint_sync.log` |

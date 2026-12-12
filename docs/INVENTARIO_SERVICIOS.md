@@ -1,7 +1,7 @@
 # Inventario de servicios — Portal Dirección de Energía
 
 **Elaboró:** Melissa Cardona Navarro · Dirección de Energía
-**Última actualización:** 11 de diciembre de 2026
+**Última actualización:** 12 de diciembre de 2026
 
 Servicio · puerto · unidad · responsable funcional · cómo se verifica que está sano.
 Los comandos son de solo lectura. El procedimiento completo está en `docs/RUNBOOK.md`.
