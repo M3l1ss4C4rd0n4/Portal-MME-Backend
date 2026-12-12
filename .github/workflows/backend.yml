@@ -23,9 +23,9 @@ jobs:
     timeout-minutes: 25
 
     env:
-      # La suite corre sin PostgreSQL ni Redis — verificado: 577 pasan con la
-      # base inalcanzable. Se apunta a un puerto muerto para que, si alguien
-      # añade una prueba que dependa de la base, falle aquí y no en producción.
+      # La suite unitaria corre sin PostgreSQL ni Redis. Las pruebas que leen
+      # la base están marcadas `integration` y se omiten si no hay servidor
+      # (ver tests/conftest.py); así CI no falla por un servicio ausente.
       PGHOST: 127.0.0.1
       PGPORT: "59999"
       PGDATABASE: ci_sin_base

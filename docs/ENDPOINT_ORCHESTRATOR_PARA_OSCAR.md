@@ -15,7 +15,7 @@
 ```
 https://portaldireccionenergia.minenergia.gov.co/api/v1/chatbot/orchestrator
 ```
-> **Actualizado 2026-11-29:** el dominio vigente del portal es `portaldireccionenergia.minenergia.gov.co`. Los dominios `portaldireccionee` y `portalenergetico` ya no resuelven. Si la integración de Oscar usa otra URL, confirmarla con él antes de asumir que sigue vigente.
+> **Actualizado 2026-12-12:** el dominio vigente del portal es `portaldireccionenergia.minenergia.gov.co`. `portaldireccionee` ya no resuelve; `portalenergetico` sigue vivo como portal legado (200 por el WAF) con certificado de origen vencido, y no debe usarse como dominio principal. Si la integración de Oscar usa otra URL, confirmarla con él antes de asumir que sigue vigente.
 
 **Método:** `POST`  
 **Disponibilidad:** 24/7 (Servicio systemd con auto-restart)  

@@ -10,6 +10,9 @@ Tests de integración — FASE 7: CU/PNT en Informe, Chatbot, Alertas.
 """
 
 import ast
+import pytest
+
+pytestmark = pytest.mark.integration
 import asyncio
 import os
 import sys

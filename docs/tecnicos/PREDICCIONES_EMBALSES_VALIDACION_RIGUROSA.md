@@ -157,4 +157,4 @@ Ejemplo (2023, fiel a producción, con el fix de SARIMAX):
 - `scripts/train_predictions_sector_energetico.py`: `PredictorMetricaSectorial` (clase, línea ~1275), `main_backtest()`, `main_backtest_produccion_fiel()`, `construir_regresores_futuros()`.
 - `sql/migrations/039_predictions_backtest_history.sql`, `040_predictions_backtest_mape_por_horizonte.sql`.
 - `api/v1/routes/predictions.py` (endpoint `/v1/predictions/dashboard`).
-- `docs/trabajo de grado/00_LEEME.md` — evidencia de correlación/Granger citada en §7.
+- `~/documentos/tesis/trabajo-de-grado/00_LEEME.md` — evidencia de correlación/Granger citada en §7 (movido fuera del repositorio el 2026-12-12).

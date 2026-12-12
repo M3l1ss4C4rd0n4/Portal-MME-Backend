@@ -147,12 +147,14 @@ class TestSchemaFromDataframe:
         assert len(resp.data) == 7
 
 
+@pytest.mark.integration
 def test_predictions_count():
     service = PredictionsService()
     total = service.count_predictions()
     assert total >= 0
 
 
+@pytest.mark.integration
 def test_predictions_latest_date():
     service = PredictionsService()
     latest = service.get_latest_prediction_date()
@@ -163,6 +165,7 @@ def test_predictions_latest_date():
 
 # ── Tests OE4: Predicciones largo plazo (365 días) ──────────────────────────
 
+@pytest.mark.integration
 def test_long_term_predictions_classified_experimental():
     """Predicciones >90d deben clasificarse como EXPERIMENTAL y devolver ≤365 filas."""
     svc = PredictionsServiceExtended()
@@ -178,6 +181,7 @@ def test_long_term_predictions_classified_experimental():
     assert df['horizonte_dias'].iloc[0] == 365, "horizonte_dias debe ser 365"
 
 
+@pytest.mark.integration
 def test_predictions_have_confidence_intervals():
     """Las predicciones deben incluir intervalos de confianza válidos."""
     svc = PredictionsServiceExtended()
@@ -190,6 +194,7 @@ def test_predictions_have_confidence_intervals():
     )
 
 
+@pytest.mark.integration
 def test_short_term_predictions_classified_confiable():
     """Predicciones ≤30d deben clasificarse como CONFIABLE."""
     svc = PredictionsServiceExtended()
@@ -199,6 +204,7 @@ def test_short_term_predictions_classified_confiable():
     assert df['confianza'].iloc[0] > 0.90, "confianza numérica debe ser alta para corto plazo"
 
 
+@pytest.mark.integration
 def test_medium_term_predictions_classified_moderada():
     """Predicciones 31–90d deben clasificarse como MODERADA."""
     svc = PredictionsServiceExtended()
@@ -207,6 +213,7 @@ def test_medium_term_predictions_classified_moderada():
     assert df['clasificacion_confianza'].iloc[0] == 'MODERADA'
 
 
+@pytest.mark.integration
 def test_long_term_confianza_is_numeric():
     """La columna 'confianza' persisted en BD debe ser numérica, no string."""
     svc = PredictionsServiceExtended()

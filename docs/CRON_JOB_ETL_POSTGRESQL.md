@@ -1,6 +1,6 @@
 # ⏰ Cron Jobs — Portal Energético MME
 
-**Última actualización de este documento**: 2026-09-01, reescrito directamente contra `crontab -l` real (el documento anterior decía "7 entradas" en el encabezado y "9 cron jobs" en el pie, ninguno de los dos correcto — el crontab real tenía 31 entradas (hoy, 2026-09-30, tiene **33**: se agregaron el refresco diario del balance oferta-demanda y el backup completo semanal)).
+**Última actualización de este documento**: 2026-12-11, contra `crontab -l` real. El crontab tiene **39 entradas** (2026-09-30 tenía 33): se agregaron los tres cubos OLAP de SICOM (lunes a sábado y domingo) y los monitores de portal. El documento anterior decía "7 entradas" en un encabezado y "9 cron jobs" en el pie; ninguno era correcto.
 
 **Fuente de verdad**: `crontab -l` (usuario del servicio, el mismo que corre `portal-api.service`). Este documento es un snapshot legible de esa salida — si difieren, `crontab -l` manda.
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 📋 Crontab completo (33 entradas)
+## 📋 Crontab completo (39 entradas)
 
 ### ETL núcleo de XM
 
@@ -55,6 +55,22 @@
 | Cada 15 min | `scripts/monitor_sp_watcher.sh` | Healthcheck del watcher — alerta y auto-recupera si lleva >30 min sin completar un ciclo (agregado tras el incidente 2026-08-11→08-19: `msal` sin timeout dejó el proceso colgado 8 días, ver `docs/tecnicos/` para el post-mortem si existe) |
 | Cada 5 min | `etl/etl_informes_diarios_watcher.py` | Watcher de informes diarios |
 
+### SICOM — cubos OLAP de hidrocarburos (desde noviembre de 2026)
+
+La extracción es **directa por XMLA** contra el servidor de cubos de SICOM; sustituyó la
+exportación manual a Excel. Lunes a sábado se recargan solo los dos ciclos más recientes
+(~3 min); el domingo se recargan los tres cubos completos y se concilia contra el total del cubo.
+
+| Horario | Script | Descripción |
+|---|---|---|
+| Lun–sáb 13:30 | `etl/etl_sicom_olap.py --base agentes` | Agentes de la cadena de combustibles |
+| Lun–sáb 13:35 | `etl/etl_sicom_olap.py --base capacidad --desde <año anterior>` | Capacidad operativa por agente |
+| Lun–sáb 13:40 | `etl/etl_sicom_olap.py --base compras --desde <año anterior>` | Compras de combustibles |
+| Domingos 13:30 | `etl/etl_sicom_olap.py --todas` | Recarga completa de los tres cubos y conciliación |
+
+Log: `logs/etl/sicom_olap_cron.log`. El detalle del método y de los defectos de la ruta de Excel
+que quedaron resueltos está en `SICOM_HIDROCARBUROS.md`.
+
 ### Ontología, mantenimiento y limpieza
 
 | Horario | Script | Descripción |
@@ -71,6 +87,8 @@
 | Horario | Script | Descripción |
 |---|---|---|
 | Cada 5 min | `scripts/monitor_api.sh` | Monitoreo y auto-recuperación de `portal-api.service` |
+| Cada 5 min | `scripts/monitor_portal.sh` | Verifica el portal Next.js y sus recursos estáticos |
+| Cada 5 min | `scripts/monitor_portalenergetico.sh` | Verifica el portal energético heredado |
 | `@reboot` | `sleep 20 && pm2 resurrect --update-env` | Restaura los procesos PM2 tras un reinicio del servidor — **no** `api/start_api_daemon.sh` (ese script ya no se usa; corregido en esta revisión) |
 
 ---

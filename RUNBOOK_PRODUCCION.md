@@ -6,6 +6,11 @@
 > **Servidor:** servidor de producción (Azure VM, Ubuntu)  
 > **Elaboró:** Melissa Cardona Navarro · Dirección de Energía
 
+> **Nota 2026-12-11:** este documento conserva el detalle de API, endpoints de monitoreo y
+> base de datos. La operación del día a día (despliegue, reinicio tras un commit, tipos de
+> aviso técnico, respaldos y credenciales por nombre) está consolidada en
+> [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) y [`docs/INVENTARIO_SERVICIOS.md`](./docs/INVENTARIO_SERVICIOS.md).
+
 ---
 
 ## 1. Servicios y puertos
@@ -28,7 +33,7 @@
 
 ## 2. Tareas programadas (Celery Beat)
 
-> **Actualizado 2026-09-01** — la tabla anterior solo tenía 5 de las ~15 tareas reales (`tasks/__init__.py::app.conf.beat_schedule`). Faltaban, entre otras, el sanador de vistas de ontología (cada 5 min) y el backtest riguroso de predicciones (mensual) — ambos subsistemas construidos después de la última versión de este runbook.
+> **Actualizado 2026-12-11** — se agregaron el Informe Semanal de Dirección de Energía (viernes 07:00/08:00), los latidos del sistema (06:10/14:10/22:10) y la verificación de sincronía de umbrales (lunes 06:00). La tabla anterior solo tenía 5 de las ~15 tareas reales (`tasks/__init__.py::app.conf.beat_schedule`); el sanador de vistas de ontología (cada 5 min) y el backtest riguroso de predicciones (mensual) se documentaron en la revisión de 2026-09-01.
 
 | Hora (COT) | Tarea | Descripción |
 |---|---|---|
@@ -37,6 +42,9 @@
 | Cada 30 min | `check_anomalies` | Detección de anomalías (gene, precio, embalses, CU, PNT) |
 | 08:30 | `send_daily_generate` | Informe ejecutivo: genera PDF, Telegram, encola emails en paralelo |
 | 08:35 | `enviar_informe_diario_push` | Push FCM del informe a la app móvil EnergIA |
+| **Viernes 07:00** | `generar_informe_direccion_energia` | Genera el Informe Semanal de Dirección de Energía (HTML, PDF y JSON) |
+| **Viernes 08:00** | `enviar_informe_direccion_energia` | Envía el Informe Semanal por correo y Telegram |
+| 08:45 | `generar_diagnosticos_homeslider` | Diagnósticos generados por IA para el slider del home |
 | 10:00 | `calcular_cu_diario` | Cálculo Costo Unitario + Pérdidas NT |
 | Lunes 01:15 | `actualizar_pdo_soi` | Refresco semanal de índices climáticos PDO/SOI (NOAA) |
 | Lunes 01:30 | `actualizar_oni` | Refresco semanal del índice ONI (NOAA CPC) |
@@ -46,7 +54,8 @@
 | Lunes 02:15 | `refresh_senda_referencia` | Refresco semanal de la Senda de Referencia CREG |
 | 11:40, 15:40 y 19:40 | `vigilar_senda_oficial_xm` | Vigila la publicación del archivo oficial de la Senda de Referencia en XM (agregada en noviembre de 2026) |
 | Día 1 del mes 03:00 | `refresh_precios_escasez` | Refresco mensual de Precios de Escasez (PEI/PE/PES) |
-| 08:45 | `generar_diagnosticos_homeslider` | Diagnósticos generados por IA para el slider del home |
+| **06:10, 14:10 y 22:10** | `revisar_latidos` | 23 chequeos de salud del sistema (tablas, logs, servicios y cobertura) |
+| Lunes 06:00 | `verificar_sincronia_umbrales` | Compara los umbrales regulatorios Python ↔ TypeScript |
 | **Cada 5 min** | `verificar_vistas_ontologia` | Sanador automático de las vistas materializadas del esquema `ontologia` — se reparan solas si un ETL externo las tumba con `DROP CASCADE` |
 
 Fuente de verdad real: `tasks/__init__.py::app.conf.beat_schedule` — regenerar esta tabla desde ahí si vuelve a quedar desactualizada, no confiar en esta copia indefinidamente.

@@ -12,7 +12,7 @@
 API REST + Dashboard Analítico + ETL Pipeline
 
 **Elaboró:** Melissa Cardona Navarro · Dirección de Energía  
-**Última actualización:** 29 de noviembre de 2026
+**Última actualización:** 12 de diciembre de 2026
 
 </div>
 
@@ -496,6 +496,9 @@ sudo logrotate -f /etc/logrotate.d/server-mme
 - [Nota — fila de totales en Excel](./docs/tecnicos/NOTA_FILA_TOTALES_EXCEL.md)
 - [Uso de API](./docs/GUIA_USO_API.md) — reescrita 2026-09-30, cubre los 117 endpoints reales en 34 archivos
 - [Runbook de Producción](./RUNBOOK_PRODUCCION.md) — sincronizado 2026-09-30 (servicios systemd completos, sin contradicción entre secciones, balance oferta-demanda y seguridad agregados)
+- [RunBook operativo](./docs/RUNBOOK.md) — **agregado 2026-12-11**: despliegue, reinicio tras un commit, tipos de aviso técnico, respaldos, credenciales por nombre y traspaso
+- [Inventario de servicios](./docs/INVENTARIO_SERVICIOS.md) — **agregado 2026-12-11**: servicio, puerto, unidad, responsable y verificación de salud
+- [Índice de documentación](./docs/INDICE_DOCUMENTACION.md) — **agregado 2026-12-12**: qué documento está vigente, cuál es histórico y cuándo se revisó
 - [Guía de Onboarding](./docs/GUIA_ONBOARDING.md) — enlaces corregidos 2026-09-30
 
 **Necesitan actualización** (ver auditoría completa en `docs/AUDITORIA_DOCUMENTACION_2026-09.md`):

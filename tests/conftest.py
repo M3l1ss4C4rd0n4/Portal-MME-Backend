@@ -165,6 +165,38 @@ def pytest_configure(config):
     )
 
 
+# ==================== INTEGRATION TESTS ====================
+
+def _postgres_disponible() -> bool:
+    """Comprueba la base sin exponer credenciales ni dejar conexiones abiertas."""
+    try:
+        import psycopg2
+        from core.config import settings
+
+        conn = psycopg2.connect(
+            host=settings.POSTGRES_HOST,
+            port=settings.POSTGRES_PORT,
+            dbname=settings.POSTGRES_DB,
+            user=settings.POSTGRES_USER,
+            password=settings.POSTGRES_PASSWORD or None,
+            connect_timeout=2,
+        )
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """En CI no hay PostgreSQL: las pruebas de integración se omiten, no fallan."""
+    integracion = [item for item in items if "integration" in item.keywords]
+    if not integracion or _postgres_disponible():
+        return
+    skip = pytest.mark.skip(reason="PostgreSQL no disponible: se omite la prueba de integración")
+    for item in integracion:
+        item.add_marker(skip)
+
+
 # ==================== AUTO-USE FIXTURES ====================
 
 @pytest.fixture(autouse=True)

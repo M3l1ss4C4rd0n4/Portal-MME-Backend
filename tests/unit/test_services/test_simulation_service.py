@@ -9,6 +9,8 @@ Tests unitarios para SimulationService — FASE 6.
   6. escenarios_predefinidos_ejecutan: los 4 presets corren sin error
 """
 
+from unittest.mock import patch
+
 from domain.services.simulation_service import SimulationService
 
 
@@ -72,11 +74,14 @@ def test_advertencia_crisis():
 
 # ─── 5. Impacto estrato 3 en rango razonable ───────────────
 def test_impacto_estrato3_rango():
-    svc = _get_svc()
-    resultado = svc.simular_escenario(
-        parametros={'precio_bolsa_factor': 1.3},
-        nombre='test_estrato3',
-    )
+    # Se fija el CU de referencia: con el dato vivo de producción la factura
+    # simulada al 130 % supera los 100.000 COP y la prueba dependía del día.
+    with patch.object(SimulationService, '_get_cu_base_dinamico', return_value=None):
+        svc = _get_svc()
+        resultado = svc.simular_escenario(
+            parametros={'precio_bolsa_factor': 1.3},
+            nombre='test_estrato3',
+        )
     impacto = resultado.get('impacto_estrato3', {})
     factura = impacto.get('factura_sim_cop', 0)
     # Factura debe estar entre 10k y 100k COP/mes para 173 kWh

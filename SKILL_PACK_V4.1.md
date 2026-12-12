@@ -5,8 +5,9 @@
 > **Filosofía:** Un marco teórico perfecto que mata la base de datos en producción no es un marco perfecto.
 > La física del hardware manda, y la aritmética de los LLMs miente.
 >
-> **Aplicable a:** Portal Dirección MME Backend (Python 3.11 + FastAPI, 48GB PostgreSQL, 64M+ rows, 0 FKs, god container 575 nodos)
-> **Frontend referencia:** `~/portal-direccion-mme/SKILL_PACK_V4.1.md`
+> **Aplicable a:** Portal Dirección MME Backend (Python 3.12 + FastAPI, PostgreSQL 16, 50M+ filas, god container 575 nodos)
+> **Frontend referencia:** `~/portal-direccion-mme/SKILL_PACK_V5.0.md`
+> **Revisado:** 2026-12-12
 
 ---
 
@@ -1039,7 +1040,7 @@ cd ~/portal-direccion-mme && npm run build 2>&1 | tail -5
 
 # Health
 curl -s http://localhost:8000/health | head -1
-curl -s http://localhost:3000/ | head -1
+curl -s http://localhost:3001/api/health/ | head -1
 
 # Datos — tamaño primero
 psql -d portal_energetico -c "SELECT pg_size_pretty(pg_relation_size('tabla')) FROM (SELECT 'tabla') t;"

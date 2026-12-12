@@ -225,6 +225,10 @@ htmlcov/
 # son los mismos archivos de data/onedrive, versionados en disco, no código.
 data/historico_fuentes/
 
+# Archivo descargado de XM para la vigilancia de la Senda CREG (Excel + estado).
+# Lo genera el ETL; no es código ni debe publicarse en el repositorio.
+data/senda_xm/
+
 data/onedrive/*.xlsx
 data/onedrive/*.csv
 data/onedrive/*.json
