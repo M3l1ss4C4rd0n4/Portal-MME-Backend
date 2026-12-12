@@ -1,10 +1,13 @@
 import logging
 import math
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
+
+_BOGOTA_TZ = ZoneInfo("America/Bogota")
 
 logger = logging.getLogger(__name__)
 
@@ -328,10 +331,64 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 """
 
 
-def _full_html(title: str, body: str, update_time: str = "", orientation: str = "landscape") -> str:
+_CSS_CE = """
+/* ── Tema «marfil y oro» — solo los 4 informes CE (body.pdf-ce) ── */
+body.pdf-ce { background: #F4F6FB; color: #0F172A; }
+body.pdf-ce .pdf-header { border-bottom: 2.5px solid #E8A838; }
+body.pdf-ce .pdf-header-title { color: #0F172A; }
+body.pdf-ce .pdf-header-sub, body.pdf-ce .pdf-header-date { color: #475569; }
+body.pdf-ce .pdf-header-date span { color: #78350F !important; }
+body.pdf-ce .gauge-pdf text { fill: #0F172A !important; }
+body.pdf-ce .section-title {
+  color: #92400E; border-left: 3px solid #E8A838;
+  text-transform: uppercase; letter-spacing: .08em; break-after: avoid; page-break-after: avoid;
+}
+body.pdf-ce .kpi-card, body.pdf-ce .card-pdf {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFCF4 100%);
+  border: 1px solid rgba(232,168,56,.30);
+  border-radius: 16px;
+}
+body.pdf-ce .kpi-card { position: relative; overflow: hidden; padding-top: 13px;
+  box-shadow: 0 2px 6px rgba(146,64,14,.08); }
+body.pdf-ce .kpi-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, #E8A838, #F5C158);
+}
+body.pdf-ce .card-title { color: #92400E; letter-spacing: .08em; }
+body.pdf-ce .kpi-label, body.pdf-ce .kpi-chip-label { color: #92400E; letter-spacing: .08em; }
+body.pdf-ce .kpi-value, body.pdf-ce .kpi-chip-value {
+  color: #0F172A !important; font-variant-numeric: tabular-nums;
+}
+body.pdf-ce .kpi-sub, body.pdf-ce .kpi-chip-sub, body.pdf-ce .meta { color: #475569; }
+body.pdf-ce .kpi-chip-pdf {
+  background: linear-gradient(180deg, #FFF8E6 0%, #FCE9B4 100%);
+  border: 1px solid rgba(232,168,56,.45);
+}
+body.pdf-ce table { font-size: 8px; }
+body.pdf-ce thead { display: table-header-group; }
+body.pdf-ce th {
+  background: #FCE9B4; color: #78350F;
+  border-bottom: 1.5px solid rgba(232,168,56,.45);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+body.pdf-ce td { color: #0F172A !important; border-bottom: 1px solid #F1E4C3; }
+body.pdf-ce tr:nth-child(even) td { background: #FFFCF4; }
+body.pdf-ce .tr-subtotal td { background: #FFF8E6 !important; color: #78350F !important; font-weight: 700; }
+body.pdf-ce .tr-total td { background: #FCE9B4 !important; color: #78350F !important; font-weight: 700; }
+body.pdf-ce .progress-pdf-label, body.pdf-ce .progress-pdf-value { color: #78350F !important; }
+body.pdf-ce .progress-pdf-bar { background: #F1E4C3; }
+body.pdf-ce .nota { background: #FFFCF4; color: #475569; }
+"""
+
+
+def _full_html(title: str, body: str, update_time: str = "", orientation: str = "landscape",
+               body_class: str = "", page_background: str = "") -> str:
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     upd = f"Datos: {update_time}" if update_time else now
-    page_rule = f"@page {{ size: A4 {orientation}; margin: 10mm 10mm; }}"
+    page_rule = f"@page {{ size: A4 {orientation}; margin: 10mm 10mm;"
+    if page_background:
+        page_rule += f" background: {page_background};"
+    page_rule += " }"
     # En landscape el ancho sobra; limitar altura para evitar páginas casi vacías.
     max_h = "125mm" if orientation == "landscape" else "255mm"
     hybrid_extra = f"""
@@ -339,8 +396,8 @@ def _full_html(title: str, body: str, update_time: str = "", orientation: str = 
     """
     return f"""<!DOCTYPE html>
 <html lang="es">
-<head><meta charset="utf-8"/><style>{page_rule}{_CSS}{hybrid_extra}</style></head>
-<body>
+<head><meta charset="utf-8"/><style>{page_rule}{_CSS}{_CSS_CE}{hybrid_extra}</style></head>
+<body class="{body_class}">
   <div class="pdf-header">
     <div>
       <div class="pdf-header-title">{title}</div>
@@ -495,6 +552,108 @@ def _pct(v: Any, mult: float = 1.0) -> str:
         return f"{float(v) * mult:.1f}%"
     except (ValueError, TypeError):
         return str(v)
+
+
+def _fmt_compacto(v: Any, max_dec: int = 2) -> str:
+    """Número es-CO sin ceros sobrantes: 46840.1 → «46.840,1»; 500.0 → «500»."""
+    try:
+        n = round(float(v), max_dec)
+    except (ValueError, TypeError):
+        return str(v)
+    for dec in range(max_dec + 1):
+        if abs(n - round(n, dec)) < 1e-9:
+            return _fmt_num(n, dec)
+    return _fmt_num(n, max_dec)
+
+
+def _fmt_iso_co(iso_value: Any) -> str:
+    """ISO 8601 de la API (UTC) → «dd/mm/aaaa, hh:mm» en hora de Colombia."""
+    text = str(iso_value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(_BOGOTA_TZ).strftime("%d/%m/%Y, %H:%M")
+
+
+def _pluralizar(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def _rotulo_depto(value: Any) -> str:
+    """«LA GUAJIRA» / «La_Guajira» → «La Guajira», igual que la página."""
+    return " ".join(w[:1].upper() + w[1:].lower() for w in str(value or "").split())
+
+
+def _group_by_ejecutor_sorted(rows: list[dict]) -> list[dict]:
+    """Agrupa por `ejecutor` conservando el orden de aparición y ordena los
+    grupos de mayor a menor número de filas (mismo criterio estable que la página)."""
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        key = row.get("ejecutor") or "Sin ejecutor"
+        groups.setdefault(key, []).append(row)
+    ordered = [{"ejecutor": key, "rows": values} for key, values in groups.items()]
+    ordered.sort(key=lambda group: len(group["rows"]), reverse=True)
+    return ordered
+
+
+def _aggregate_contratos(rows: list[dict]) -> dict:
+    """Subtotales de la tabla de contratos: promedios de avance y sumas de dinero."""
+    count = len(rows)
+
+    def total(key: str) -> float:
+        return sum(float(row.get(key) or 0) for row in rows)
+
+    if count == 0:
+        return {
+            "count": 0, "avgDocumental": 0.0, "avgFinanciero": 0.0, "avgFisico": 0.0,
+            "sumPagosReal": 0, "sumPagosTotal": 0, "sumValor": 0,
+            "sumUsuarios": 0, "sumPotenciaMwp": 0.0,
+        }
+    return {
+        "count": count,
+        "avgDocumental": total("avanceGeneral") / count,
+        "avgFinanciero": total("avanceFinanciero") / count,
+        "avgFisico": total("avanceFisico") / count,
+        "sumPagosReal": total("pagosRealizados"),
+        "sumPagosTotal": total("totalDesembolsos"),
+        "sumValor": total("valor"),
+        "sumUsuarios": total("usuarios"),
+        "sumPotenciaMwp": total("potenciaMwp"),
+    }
+
+
+def _aggregate_ratios(rows: list[dict]) -> dict:
+    """Subtotales de «Ratios consolidados» (conteo y sumas por ejecutor)."""
+    def total(key: str) -> float:
+        return sum(float(row.get(key) or 0) for row in rows)
+
+    return {
+        "count": len(rows),
+        "sumProyectado": total("proyectado"),
+        "sumObrasCiviles": total("obrasCiviles"),
+        "sumInstalacionesInternas": total("instalacionesInternas"),
+        "sumUsuariosEnergizados": total("usuariosEnergizados"),
+    }
+
+
+def _top_with_otros(rows: list[dict], key: str, top_n: int) -> list[dict]:
+    """Top N por `count` y una fila «Otros» con el resto (igual que la página)."""
+    base = sorted(rows, key=lambda row: row.get("count") or 0, reverse=True)
+    if len(base) <= top_n + 1:
+        return base
+    rest = base[top_n:]
+    otros = {
+        key: "Otros",
+        "count": sum((row.get("count") or 0) for row in rest),
+        "capacidad": sum(float(row.get("capacidad") or 0) for row in rest),
+        "inversion": sum(float(row.get("inversion") or 0) for row in rest),
+    }
+    return base[:top_n] + [otros]
 
 
 # ── Supervisión ───────────────────────────────────────────────────────────────
@@ -829,11 +988,20 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     _cs_cats = _cs_raw.get("categorias") or []
     _cs_proyectos: list = _cs_cats[0].get("proyectos") if _cs_cats else []
     _cs_proyectos = _cs_proyectos or []
-    total_usuarios_cs = sum(p.get("usuarios") or 0 for p in _cs_proyectos) or (data.get("totalUsuarios") or 29911)
-    total_potencia_cs = sum(p.get("potencia") or 0 for p in _cs_proyectos) or (data.get("totalPotencia") or 37.057)
 
     # Filtro por operadorDeRed (mapeado como ejecutor en el backend)
     _f_operador = params.get("operadorDeRed", "")
+    _cs_filtrados = (
+        [p for p in _cs_proyectos if p.get("operadorDeRed") == _f_operador]
+        if _f_operador else _cs_proyectos
+    )
+    total_usuarios_cs = (
+        sum(p.get("usuarios") or 0 for p in _cs_filtrados) or data.get("usuariosTotal") or 0
+    )
+    total_potencia_cs = (
+        sum(p.get("potencia") or 0 for p in _cs_filtrados) or data.get("potenciaMwpTotal") or 0
+    )
+
     proyectos = (
         [p for p in proyectos_all if p.get("ejecutor") == _f_operador]
         if _f_operador else proyectos_all
@@ -854,6 +1022,22 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
 
     ejecutores = len({p.get("ejecutor") for p in proyectos if p.get("ejecutor")})
 
+    # ── Ratios consolidados (misma fuente que la segunda tabla del tablero) ──
+    ratios_raw = data.get("ratiosConsolidados") or {}
+    ratios_kpis = ratios_raw.get("kpis") or {}
+    ratios_filas = [
+        {
+            "ejecutor": str(f.get("ejecutor") or ""),
+            "departamento": str(f.get("departamento") or ""),
+            "municipio": str(f.get("municipio") or ""),
+            "proyectado": float(f.get("proyectado") or 0),
+            "obrasCiviles": float(f.get("obrasCiviles") or 0),
+            "instalacionesInternas": float(f.get("instalacionesInternas") or 0),
+            "usuariosEnergizados": float(f.get("usuariosEnergizados") or 0),
+        }
+        for f in (ratios_raw.get("filas") or [])
+    ]
+
     # ── CARD 1: RESUMEN ──
     resumen_card = _card_pdf("RESUMEN", f"""
       <div class="card-grid-2">
@@ -864,7 +1048,7 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
       </div>
       <div style="display:flex;justify-content:space-around;margin-top:10px">
         <div style="flex:1;max-width:48%;text-align:center">{_gauge_pdf(av_fin, "Avance Financiero", "#E8A838", size=45)}</div>
-        <div style="flex:1;max-width:48%;text-align:center">{_gauge_pdf(av_gen, "Avance General", "#1E293B", size=45)}</div>
+        <div style="flex:1;max-width:48%;text-align:center">{_gauge_pdf(av_gen, "Avance Documental", "#78350F", size=45)}</div>
       </div>
     """)
 
@@ -888,12 +1072,16 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     """)
 
     # ── CARD 3: IMPACTO ESTIMADO + CONTRATOS POR EJECUTOR ──
+    total_usuarios_impacto = data.get("usuariosTotal") or total_usuarios_cs
+    total_potencia_impacto = data.get("potenciaMwpTotal") or total_potencia_cs
+    total_ces_impacto = data.get("cesTotal") or data.get("totalCes") or 0
+    total_inversion_impacto = data.get("valorTotal") or data.get("totalInversion") or 0
     impacto_chips = f"""
       <div class="card-grid-2">
-        {_kpi_chip_pdf("Usuarios Beneficiados", _fmt_num(total_usuarios_cs), accent=True)}
-        {_kpi_chip_pdf("N° de CEs", _fmt_num(data.get("totalCes") or 2297))}
-        {_kpi_chip_pdf("Inversión Total", _fmt_cop(data.get("totalInversion") or 968268668130))}
-        {_kpi_chip_pdf("Potencia a Instalar", f"{_fmt_num(total_potencia_cs, dec=3)} MWp", accent=True)}
+        {_kpi_chip_pdf("Usuarios Beneficiados", _fmt_num(total_usuarios_impacto), accent=True)}
+        {_kpi_chip_pdf("N° de CEs", _fmt_num(total_ces_impacto))}
+        {_kpi_chip_pdf("Inversión Total", _fmt_cop(total_inversion_impacto))}
+        {_kpi_chip_pdf("Potencia a Instalar", f"{_fmt_num(total_potencia_impacto)} mWp", accent=True)}
       </div>
     """
     # Contratos por ejecutor
@@ -901,17 +1089,17 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     for p in proyectos:
         ej = p.get("ejecutor") or "Sin ejecutor"
         ejec_counter[ej] = ejec_counter.get(ej, 0) + 1
-    total_proy = len(proyectos) or 1
+    total_contratos_ej = data.get("nContratos") or len(proyectos) or 1
     ejec_rows = ""
     for ej, cnt in sorted(ejec_counter.items(), key=lambda x: x[1], reverse=True):
-        pct_e = cnt / total_proy * 100
+        pct_e = cnt / total_contratos_ej * 100
         ejec_rows += f"""
           <div style="margin-bottom:5px">
             <div style="display:flex;justify-content:space-between;font-size:8px;margin-bottom:2px">
               <span style="color:#0F172A;font-weight:600">{ej}</span>
-              <span style="color:#F59E0B;font-weight:700">{cnt} contrato{cnt != 1 and 's' or ''}</span>
+              <span style="color:#78350F;font-weight:700">{_pluralizar(cnt, "contrato", "contratos")}</span>
             </div>
-            <div class="progress-pdf-bar"><div class="progress-pdf-fill" style="width:{pct_e:.1f}%;background:#F59E0B"></div></div>
+            <div class="progress-pdf-bar"><div class="progress-pdf-fill" style="width:{pct_e:.1f}%;background:#E8A838"></div></div>
           </div>"""
     impacto_card = _card_pdf("IMPACTO ESTIMADO", impacto_chips + f"""
       <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:8px">
@@ -930,15 +1118,21 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     </div>"""
 
     # ── AVANCE POR PROYECTO (horizontal grouped bar) ──
+    # Mismo orden y recorte de nombre que la página: descendente por avance general.
+    proyectos_ordenados = sorted(proyectos, key=lambda p: p.get("avanceGeneral") or 0, reverse=True)
     bar_b64 = captures.get("bar_avance_proyecto")
-    if not bar_b64 and proyectos:
-        nombres = [(p.get("nombre", "") or "")[:28] for p in proyectos]
+    if not bar_b64 and proyectos_ordenados:
+        nombres = [
+            ((p.get("nombre", "") or "")[:28] + "…") if len(p.get("nombre", "") or "") > 28
+            else (p.get("nombre", "") or "")
+            for p in proyectos_ordenados
+        ]
         bar_b64 = grouped_bar_chart(
             nombres,
             {
-                "Av. General":    [p.get("avanceGeneral") or 0 for p in proyectos],
-                "Av. Financiero": [p.get("avanceFinanciero") or 0 for p in proyectos],
-                "Av. Físico":     [p.get("avanceFisico") or 0 for p in proyectos],
+                "Av. General":    [p.get("avanceGeneral") or 0 for p in proyectos_ordenados],
+                "Av. Financiero": [p.get("avanceFinanciero") or 0 for p in proyectos_ordenados],
+                "Av. Físico":     [p.get("avanceFisico") or 0 for p in proyectos_ordenados],
             },
             "AVANCE POR PROYECTO (%)",
             horizontal=True,
@@ -956,44 +1150,64 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     if any(_curva_imgs):
         _curvas_kpis = f"""
         <div class="kpi-grid" style="margin-bottom:8px">
-          {_kpi("Número de Usuarios", _fmt_num(total_usuarios_cs), "", "#F59E0B")}
-          {_kpi("Potencia Total Instalada", _fmt_num(total_potencia_cs, dec=3), "MWp", "#06B6D4")}
+          {_kpi("Número de usuarios", _fmt_num(total_usuarios_cs), "", "#E8A838")}
+          {_kpi("Potencia total instalada", _fmt_compacto(total_potencia_cs, 3), "mWp", "#06B6D4")}
         </div>"""
         _row1 = "".join(_chart(img) for img in _curva_imgs[:2] if img)
         _row2 = "".join(_chart(img) for img in _curva_imgs[2:] if img)
         curvas_html = (
-            f'{_section("CURVAS S — AVANCE DEL PROGRAMA")}'
+            f'{_section("CURVAS S POR PROYECTO")}'
             + _curvas_kpis
             + (f'<div class="chart-row">{_row1}</div>' if _row1 else "")
             + (f'<div class="chart-row">{_row2}</div>' if _row2 else "")
         )
 
-    # ── TABLA DETALLE ──
+    # ── TABLA DETALLE (mismas 10 columnas y subtotales que el tablero) ──
+    def _celda_avance(valor: float, color: str) -> str:
+        return f'{_pb(valor, color)}<span style="font-size:7.5px;color:#0F172A">{valor:.1f}%</span>'
+
     rows_html = ""
-    for p in proyectos:
-        av_g_p  = p.get("avanceGeneral") or 0
-        av_fi_p = p.get("avanceFinanciero") or 0
-        av_fs_p = p.get("avanceFisico") or 0
-        rows_html += f"""
+    for grupo in _group_by_ejecutor_sorted(proyectos):
+        for p in grupo["rows"]:
+            rows_html += f"""
         <tr>
           <td>{p.get("nombre","")}</td>
           <td>{p.get("ejecutor","")}</td>
           <td>{p.get("departamento","")}</td>
-          <td>
-            {_pb(av_g_p,"#F59E0B")}
-            <span style="font-size:7.5px;color:#F59E0B">{av_g_p:.1f}%</span>
-          </td>
-          <td>
-            {_pb(av_fi_p,"#8B5CF6")}
-            <span style="font-size:7.5px;color:#8B5CF6">{av_fi_p:.1f}%</span>
-          </td>
-          <td>
-            {_pb(av_fs_p,"#10B981")}
-            <span style="font-size:7.5px;color:#10B981">{av_fs_p:.1f}%</span>
-          </td>
-          <td style="text-align:right">
-            {p.get("pagosRealizados","–")}/{p.get("totalDesembolsos","–")}
-          </td>
+          <td style="text-align:right">${_fmt_num(p.get("valor"))}</td>
+          <td style="text-align:right">{_fmt_num(p.get("usuarios"))}</td>
+          <td style="text-align:right">{_fmt_compacto(p.get("potenciaMwp"))} mWp</td>
+          <td>{_celda_avance(p.get("avanceGeneral") or 0, "#E8A838")}</td>
+          <td>{_celda_avance(p.get("avanceFinanciero") or 0, "#8B5CF6")}</td>
+          <td>{_celda_avance(p.get("avanceFisico") or 0, "#10B981")}</td>
+          <td style="text-align:right">{p.get("pagosRealizados","–")}/{p.get("totalDesembolsos","–")}</td>
+        </tr>"""
+        agg = _aggregate_contratos(grupo["rows"])
+        rows_html += f"""
+        <tr class="tr-subtotal">
+          <td colspan="2">Subtotal — {grupo["ejecutor"]}</td>
+          <td>{_pluralizar(agg["count"], "proyecto", "proyectos")}</td>
+          <td style="text-align:right">${_fmt_num(agg["sumValor"])}</td>
+          <td style="text-align:right">{_fmt_num(agg["sumUsuarios"])}</td>
+          <td style="text-align:right">{_fmt_compacto(agg["sumPotenciaMwp"])} mWp</td>
+          <td>{agg["avgDocumental"]:.1f}%</td>
+          <td>{agg["avgFinanciero"]:.1f}%</td>
+          <td>{agg["avgFisico"]:.1f}%</td>
+          <td style="text-align:right">{_fmt_num(agg["sumPagosReal"])}/{_fmt_num(agg["sumPagosTotal"])}</td>
+        </tr>"""
+
+    total_contratos = _aggregate_contratos(proyectos)
+    rows_html += f"""
+        <tr class="tr-total">
+          <td colspan="2">TOTAL GENERAL</td>
+          <td>{_pluralizar(total_contratos["count"], "proyecto", "proyectos")}</td>
+          <td style="text-align:right">${_fmt_num(total_contratos["sumValor"])}</td>
+          <td style="text-align:right">{_fmt_num(total_contratos["sumUsuarios"])}</td>
+          <td style="text-align:right">{_fmt_compacto(total_contratos["sumPotenciaMwp"])} mWp</td>
+          <td>{total_contratos["avgDocumental"]:.1f}%</td>
+          <td>{total_contratos["avgFinanciero"]:.1f}%</td>
+          <td>{total_contratos["avgFisico"]:.1f}%</td>
+          <td style="text-align:right">{_fmt_num(total_contratos["sumPagosReal"])}/{_fmt_num(total_contratos["sumPagosTotal"])}</td>
         </tr>"""
 
     table = f"""
@@ -1001,21 +1215,90 @@ async def _build_contratos_or(captures: dict | None = None, params: dict | None 
     <table>
       <thead><tr>
         <th>Proyecto</th><th>Ejecutor</th><th>Departamento</th>
-        <th style="min-width:80px">Av. General</th>
-        <th style="min-width:80px">Av. Financiero</th>
-        <th style="min-width:80px">Av. Físico</th>
+        <th>Valor</th><th>Usuarios</th><th>Potencia</th>
+        <th style="min-width:76px">Av. Documental</th>
+        <th style="min-width:76px">Av. Financiero</th>
+        <th style="min-width:76px">Av. Físico</th>
         <th>Pagos</th>
       </tr></thead>
       <tbody>{rows_html}</tbody>
+    </table>"""
+
+    # ── RATIOS CONSOLIDADOS (segunda tabla del tablero) ──
+    ratios_html = ""
+    if ratios_filas:
+        total_ratios = _aggregate_ratios(ratios_filas)
+        rk = {
+            "departamentos": ratios_kpis.get("departamentos") or 0,
+            "municipios": ratios_kpis.get("municipios") or total_ratios["count"],
+            "proyectado": ratios_kpis.get("proyectado") or total_ratios["sumProyectado"],
+            "obrasCiviles": ratios_kpis.get("obrasCiviles") or total_ratios["sumObrasCiviles"],
+            "instalacionesInternas": ratios_kpis.get("instalacionesInternas")
+            or total_ratios["sumInstalacionesInternas"],
+            "usuariosEnergizados": ratios_kpis.get("usuariosEnergizados")
+            or total_ratios["sumUsuariosEnergizados"],
+        }
+        r_rows = ""
+        for grupo in _group_by_ejecutor_sorted(ratios_filas):
+            for f in grupo["rows"]:
+                r_rows += f"""
+          <tr>
+            <td>{f["departamento"]}</td>
+            <td>{f["municipio"]}</td>
+            <td>{f["ejecutor"]}</td>
+            <td style="text-align:right">{_fmt_num(f["proyectado"])}</td>
+            <td style="text-align:right">{_fmt_num(f["obrasCiviles"])}</td>
+            <td style="text-align:right">{_fmt_num(f["instalacionesInternas"])}</td>
+            <td style="text-align:right">{_fmt_num(f["usuariosEnergizados"])}</td>
+          </tr>"""
+            agg = _aggregate_ratios(grupo["rows"])
+            r_rows += f"""
+          <tr class="tr-subtotal">
+            <td colspan="2">Subtotal — {grupo["ejecutor"]}</td>
+            <td>{_pluralizar(agg["count"], "municipio", "municipios")}</td>
+            <td style="text-align:right">{_fmt_num(agg["sumProyectado"])}</td>
+            <td style="text-align:right">{_fmt_num(agg["sumObrasCiviles"])}</td>
+            <td style="text-align:right">{_fmt_num(agg["sumInstalacionesInternas"])}</td>
+            <td style="text-align:right">{_fmt_num(agg["sumUsuariosEnergizados"])}</td>
+          </tr>"""
+        r_rows += f"""
+          <tr class="tr-total">
+            <td colspan="2">TOTAL GENERAL</td>
+            <td>{_pluralizar(int(rk["municipios"]), "municipio", "municipios")}</td>
+            <td style="text-align:right">{_fmt_num(rk["proyectado"])}</td>
+            <td style="text-align:right">{_fmt_num(rk["obrasCiviles"])}</td>
+            <td style="text-align:right">{_fmt_num(rk["instalacionesInternas"])}</td>
+            <td style="text-align:right">{_fmt_num(rk["usuariosEnergizados"])}</td>
+          </tr>"""
+        ratios_html = f"""
+    {_section("RATIOS CONSOLIDADOS")}
+    <div class="kpi-grid-6">
+      {_kpi_chip_pdf("Departamentos", _fmt_num(rk["departamentos"]))}
+      {_kpi_chip_pdf("Municipios", _fmt_num(rk["municipios"]))}
+      {_kpi_chip_pdf("Proyectado", _fmt_num(rk["proyectado"]))}
+      {_kpi_chip_pdf("Obras Civiles", _fmt_num(rk["obrasCiviles"]))}
+      {_kpi_chip_pdf("Instalaciones Internas", _fmt_num(rk["instalacionesInternas"]))}
+      {_kpi_chip_pdf("Usuarios Energizados", _fmt_num(rk["usuariosEnergizados"]))}
+    </div>
+    <table>
+      <thead><tr>
+        <th>Departamento</th><th>Municipio</th><th>Ejecutor</th>
+        <th style="text-align:right">Proyectado</th>
+        <th style="text-align:right">Obras Civiles</th>
+        <th style="text-align:right">Inst. Internas</th>
+        <th style="text-align:right">Usuarios Energizados</th>
+      </tr></thead>
+      <tbody>{r_rows}</tbody>
     </table>"""
 
     body = top_cards
     if bar_b64:
         body += _section("AVANCE POR PROYECTO (%)")
         body += f'<div class="chart-tall">{_chart(bar_b64)}</div>'
-    body += table + curvas_html
+    body += table + curvas_html + ratios_html
 
-    return _full_html("Contratos OR 2025", body, str(data.get("ultima_actualizacion", "")))
+    return _full_html("Contratos OR 2025", body, str(data.get("ultima_actualizacion", "")),
+                      body_class="pdf-ce", page_background="#F4F6FB")
 
 
 # ── Fenoge ────────────────────────────────────────────────────────────────────
@@ -1028,21 +1311,40 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
     mapa = await _fetch("/v1/fenoge/mapa")
     seg  = await _fetch("/v1/fenoge/seguimiento")
 
-    # Aplicar filtros del usuario
+    # Aplicar filtros del usuario (mismas claves que envía el tablero)
     _f_region    = params.get("region", "TODOS")
     _f_contrato  = params.get("contrato", "TODOS")
     _f_comunidad = params.get("comunidad", "TODOS")
+    _f_depto     = params.get("departamento", "") or ""
+    _f_fase      = params.get("fase", "TODOS") or "TODOS"
+    _fase_labels = {"1_0": "Fenoge 1.0", "1_1": "Fenoge 1.1", "CE": "CE"}
 
-    total_ces  = mapa.get("totalCes") or 0
-    avg_kwp    = mapa.get("avgKwp") or 0
-    avg_benef  = mapa.get("avgBenef") or 0
-    avg_inv    = mapa.get("avgInversion") or 0
+    detalle_fase = [
+        r for r in (mapa.get("detalleFase") or [])
+        if (_f_fase == "TODOS" or r.get("fase") == _f_fase)
+        and (not _f_depto or r.get("departamentoGeo") == _f_depto)
+    ]
+    _hay_filtro_mapa = bool(_f_depto) or _f_fase != "TODOS"
+
+    total_ces = sum(r.get("count") or 0 for r in detalle_fase) if _hay_filtro_mapa else (mapa.get("totalCes") or 0)
+    total_kwp = sum(r.get("capacidad") or 0 for r in detalle_fase) if _hay_filtro_mapa else (mapa.get("totalKwp") or 0)
+    total_inv = sum(r.get("inversion") or 0 for r in detalle_fase) if _hay_filtro_mapa else (mapa.get("totalInversion") or 0)
+    _dept_avg = (mapa.get("deptAvgs") or {}).get(_f_depto, {}) if _f_depto else {}
+    total_benef = (_dept_avg.get("sumBenef") if _f_depto else None) or mapa.get("totalBenef") or 0
+    avg_kwp   = _dept_avg.get("avgKwp", mapa.get("avgKwp")) if _f_depto else mapa.get("avgKwp")
+    avg_benef = _dept_avg.get("avgBenef", mapa.get("avgBenef")) if _f_depto else mapa.get("avgBenef")
+    avg_inv   = _dept_avg.get("avgInv", mapa.get("avgInversion")) if _f_depto else mapa.get("avgInversion")
+    avg_kwp   = avg_kwp or 0
+    avg_benef = avg_benef or 0
+    avg_inv   = avg_inv or 0
 
     # Chip de filtros activos (aparece en el PDF si hay filtros)
     _filtros_activos = [
         f"Región: {_f_region}"    if _f_region    != "TODOS" else "",
         f"Contrato: {_f_contrato}" if _f_contrato  != "TODOS" else "",
         f"Comunidad: {_f_comunidad}" if _f_comunidad != "TODOS" else "",
+        f"Departamento: {_f_depto}" if _f_depto else "",
+        f"Fase: {_fase_labels.get(_f_fase, _f_fase)}" if _f_fase != "TODOS" else "",
     ]
     _filtros_html = " · ".join(f for f in _filtros_activos if f)
     _filtros_banner = (
@@ -1057,35 +1359,38 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
     {_filtros_banner}
     {_section("INDICADORES GENERALES")}
     <div class="kpi-grid">
-      {_kpi("CEs Fenoge", _fmt_num(total_ces), "", "#F59E0B")}
-      {_kpi("Inversión Estimada", _fmt_cop(mapa.get("totalInversion")), "",
+      {_kpi("CEs Fenoge", _fmt_num(total_ces), "", "#92400E")}
+      {_kpi("Inversión Estimada", _fmt_cop(total_inv), "",
             "", f"promedio: {_fmt_cop(avg_inv)} / CE")}
-      {_kpi("Capacidad Instalada", _fmt_num(mapa.get("totalKwp"), 1), "kWp",
+      {_kpi("Capacidad Instalada", _fmt_num(round(total_kwp)), "kWp",
             "", f"promedio: {avg_kwp:.1f} kWp")}
-      {_kpi("Beneficiarios", _fmt_num(mapa.get("totalBenef")), "",
+      {_kpi("Beneficiarios", _fmt_num(total_benef), "",
             "", f"promedio: {avg_benef:.0f}")}
     </div>"""
 
     # ── FASES (table breakdown) ──
-    detalle_fase = mapa.get("detalleFase", [])
     fases_data: dict[str, dict] = {}
     for r in detalle_fase:
-        f_key = r.get("faseLabel") or r.get("fase") or "N/A"
+        f_key = r.get("fase") or r.get("faseLabel") or "N/A"
         if f_key not in fases_data:
             fases_data[f_key] = {"count": 0, "capacidad": 0.0, "inversion": 0.0}
         fases_data[f_key]["count"]     += r.get("count") or 0
         fases_data[f_key]["capacidad"] += r.get("capacidad") or 0
         fases_data[f_key]["inversion"] += r.get("inversion") or 0
 
+    _orden_fases = ["1_0", "1_1", "CE"]
+    _fases_ordenadas = [f for f in _orden_fases if f in fases_data]
+    _fases_ordenadas += sorted(f for f in fases_data if f not in _orden_fases)
     fase_rows = ""
-    for fase, vals in sorted(fases_data.items()):
+    for fase in _fases_ordenadas:
+        vals = fases_data[fase]
         pct = vals["count"] / total_ces * 100 if total_ces else 0
         fase_rows += f"""
         <tr>
-          <td><strong>{fase}</strong></td>
-          <td style="text-align:right;color:#92400E">{_fmt_num(vals["count"])}</td>
+          <td><strong>{_fase_labels.get(fase, fase)}</strong></td>
+          <td style="text-align:right">{_fmt_num(vals["count"])}</td>
           <td style="text-align:right">{pct:.1f}%</td>
-          <td style="text-align:right">{_fmt_num(vals["capacidad"],1)} kWp</td>
+          <td style="text-align:right">{_fmt_num(vals["capacidad"])} kWp</td>
           <td style="text-align:right">{_fmt_cop(vals["inversion"])}</td>
         </tr>"""
 
@@ -1099,39 +1404,57 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
     </table>""" if fase_rows else ""
 
     # ── MAPA — screenshot Leaflet del frontend (más fiel) o Plotly Scattergeo ──
-    puntos = mapa.get("puntos", [])
+    puntos = [
+        p for p in (mapa.get("puntos") or [])
+        if (_f_fase == "TODOS" or p.get("fase") == _f_fase)
+        and (not _f_depto or p.get("departamentoGeo") == _f_depto)
+    ]
     map_b64 = captures.get("mapa") or (
         geo_scatter(puntos, color_key="fase", title="CEs FENOGE — Mapa de Ubicación") if puntos else ""
     )
 
+    # ── Agregado por departamento desde el detalle filtrado (igual que la página) ──
+    por_dept_map: dict[str, dict] = {}
+    for r in detalle_fase:
+        d_key = r.get("departamentoGeo") or r.get("departamento") or ""
+        if d_key not in por_dept_map:
+            por_dept_map[d_key] = {
+                "departamento": r.get("departamentoGeo") or r.get("departamento") or "",
+                "count": 0, "capacidad": 0.0, "inversion": 0.0,
+            }
+        por_dept_map[d_key]["count"] += r.get("count") or 0
+        por_dept_map[d_key]["capacidad"] += r.get("capacidad") or 0
+        por_dept_map[d_key]["inversion"] += r.get("inversion") or 0
+    por_dept_todos = sorted(por_dept_map.values(), key=lambda r: r["count"], reverse=True)
+
     # ── CHARTS: CEs x Dpto + Inversión x Dpto ──
     cap_barras_dept = captures.get("barras_departamento")
-    por_dept = sorted(mapa.get("porDepartamento", []), key=lambda r: r["count"], reverse=True)[:15]
+    por_dept = por_dept_todos[:12]
     bar_ces_plot = grouped_bar_chart(
         [r["departamento"] for r in por_dept],
         {
             "N° CEs":      [r["count"] for r in por_dept],
-            "Capacidad÷10": [round((r.get("capacidad") or 0) / 10, 1) for r in por_dept],
+            "Capacidad÷10": [round((r.get("capacidad") or 0) / 10) for r in por_dept],
         },
         "CES POR DEPARTAMENTO",
         horizontal=True,
-        colors=["#F59E0B", "#06B6D4"],
+        colors=["#E8A838", "#0E7490"],
     ) if por_dept else ""
+    por_dept_inv = sorted(por_dept_todos, key=lambda r: r["inversion"], reverse=True)[:12]
     bar_inv = bar_chart(
-        [r["departamento"] for r in por_dept],
-        [r.get("inversion") or 0 for r in por_dept],
+        [r["departamento"] for r in por_dept_inv],
+        [r.get("inversion") or 0 for r in por_dept_inv],
         "INVERSIÓN POR DEPARTAMENTO",
         "#8B5CF6", horizontal=True,
-    ) if por_dept else ""
+    ) if por_dept_inv else ""
 
     # ── TABLA DEPARTAMENTOS ──
-    all_dept = sorted(mapa.get("porDepartamento", []), key=lambda r: r["count"], reverse=True)
     dept_rows = "".join(
-        f"<tr><td>{r['departamento']}</td>"
-        f"<td style='text-align:right;color:#92400E'>{_fmt_num(r['count'])}</td>"
-        f"<td style='text-align:right;color:#0E7490'>{_fmt_num(r.get('capacidad',0),1)} kWp</td>"
-        f"<td style='text-align:right;color:#6D28D9'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
-        for r in all_dept
+        f"<tr><td>{_rotulo_depto(r['departamento'])}</td>"
+        f"<td style='text-align:right'>{_fmt_num(r['count'])}</td>"
+        f"<td style='text-align:right'>{_fmt_num(r.get('capacidad',0))} kWp</td>"
+        f"<td style='text-align:right'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
+        for r in por_dept_todos
     )
     dept_table = f"""
     {_section("DETALLE POR DEPARTAMENTO")}
@@ -1142,35 +1465,38 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
       <tbody>{dept_rows}</tbody>
     </table>""" if dept_rows else ""
 
-    # ── TABLA MUNICIPIOS (flatten por_muni) ──
-    por_muni: dict = mapa.get("porMunicipio", {})
-    all_munis_f = []
-    for dept_name, munis in por_muni.items():
-        for m in munis:
-            all_munis_f.append({**m, "departamento": dept_name})
-    all_munis_f.sort(key=lambda r: r.get("count", 0), reverse=True)
-    muni_rows_f = "".join(
-        f"<tr><td>{r['departamento']}</td><td>{r.get('municipio','')}</td>"
-        f"<td style='text-align:right;color:#F59E0B'>{_fmt_num(r.get('count',0))}</td>"
-        f"<td style='text-align:right;color:#06B6D4'>{_fmt_num(r.get('capacidad',0),1)} kWp</td>"
-        f"<td style='text-align:right;color:#8B5CF6'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
-        for r in all_munis_f[:30]
-    )
-    muni_table_f = f"""
-    {_section("DETALLE POR MUNICIPIO (Top 30)")}
+    # ── TABLA MUNICIPIOS — solo al filtrar un departamento (igual que la página) ──
+    muni_table_f = ""
+    if _f_depto:
+        _depto_label = _rotulo_depto(_f_depto)
+        munis = sorted(
+            (mapa.get("porMunicipio") or {}).get(_f_depto, []),
+            key=lambda r: r.get("count", 0), reverse=True,
+        )
+        muni_rows_f = "".join(
+            f"<tr><td>{r.get('municipio','')}</td>"
+            f"<td style='text-align:right'>{_fmt_num(r.get('count',0))}</td>"
+            f"<td style='text-align:right'>{_fmt_num(r.get('capacidad',0))} kWp</td>"
+            f"<td style='text-align:right'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
+            for r in munis
+        )
+        muni_table_f = f"""
+    {_section(f"DETALLE POR MUNICIPIO — {_depto_label}")}
     <table>
-      <thead><tr><th>Departamento</th><th>Municipio</th>
-        <th style="text-align:right">N° CEs</th>
+      <thead><tr><th>Municipio</th><th style="text-align:right">N° CEs</th>
         <th style="text-align:right">Capacidad (kWp)</th>
         <th style="text-align:right">Inversión estimada</th></tr></thead>
       <tbody>{muni_rows_f}</tbody>
     </table>""" if muni_rows_f else ""
 
     # ── CURVA S — filtrar y agregar igual que el dashboard ──
+    # La página corta la serie en agosto 2026 (SEGUIMIENTO_FECHA_CORTE).
+    _corte = "2026-08-01"
     seg_data_raw = seg.get("data", [])
     seg_data = [
         r for r in seg_data_raw
-        if (_f_region    == "TODOS" or r.get("region")    == _f_region)
+        if (not r.get("fecha") or r.get("fecha") <= _corte)
+        and (_f_region    == "TODOS" or r.get("region")    == _f_region)
         and (_f_contrato  == "TODOS" or r.get("contrato")  == _f_contrato)
         and (_f_comunidad == "TODOS" or r.get("comunidad") == _f_comunidad)
     ]
@@ -1239,10 +1565,8 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
         total_p = sum(potencia_set.values())
         seg_kpis_html = f"""
         <div class="kpi-grid" style="margin-bottom:8px">
-          {_kpi("Número de Usuarios", _fmt_num(total_u), "", "#F59E0B")}
-          {_kpi("Potencia Total", _fmt_num(total_p, 1), "kWp", "#06B6D4")}
-          {_kpi("Contratos", _fmt_num(len(set(r.get('contrato','') for r in seg_data if r.get('contrato')))))}
-          {_kpi("Comunidades", _fmt_num(len(usuarios_set)))}
+          {_kpi("Número de usuarios", _fmt_num(total_u), "", "#92400E")}
+          {_kpi("Potencia total instalada", _fmt_num(total_p, 1), "kWp", "#0E7490")}
         </div>"""
 
     cap_curva_s = captures.get("curva_s")
@@ -1263,14 +1587,17 @@ async def _build_fenoge(captures: dict | None = None, params: dict | None = None
         body += '</div>'
     body += dept_table + muni_table_f
     # Curva S: screenshot del frontend (incluye título y KPIs) o Plotly con KPIs
+    _seg_meta = '<p class="meta" style="margin-bottom:6px">Avance real vs programado acumulado (%) · Datos hasta agosto 2026</p>'
     if cap_curva_s:
+        body += _section("AVANCE DE OBRA — SEGUIMIENTO ACUMULADO") + _seg_meta
         body += _chart(cap_curva_s)
     elif line_b64:
-        body += _section("AVANCE DE OBRA — SEGUIMIENTO ACUMULADO")
+        body += _section("AVANCE DE OBRA — SEGUIMIENTO ACUMULADO") + _seg_meta
         body += seg_kpis_html
         body += _chart(line_b64)
 
-    return _full_html("Fenoge 1.0, 1.1", body, str(mapa.get("ultima_actualizacion", "")))
+    return _full_html("Fenoge 1.0, 1.1", body, str(mapa.get("ultima_actualizacion", "")),
+                      body_class="pdf-ce", page_background="#F4F6FB")
 
 
 # ── Comunidades ───────────────────────────────────────────────────────────────
@@ -1290,23 +1617,26 @@ async def _build_comunidades(captures: dict | None = None, params: dict | None =
 
     # ── 5 KPIs ──
     stats_fechas = data.get("statsFechas") or {}
-    kpis = f"""
-    {_section("INDICADORES GENERALES")}
-    <div class="kpi-grid-3">
-      {_kpi("CEs Implementadas", _fmt_num(impl), "", "#F59E0B")}
-      {_kpi("Inversión Estimada", _fmt_cop(data.get("inversionEstimada")), "",
-            "", f"promedio: {_fmt_cop(avg_i)} / CE")}
-      {_kpi("Capacidad Instalada", _fmt_num(data.get("capacidadKwp"),1), "kWp",
-            "", f"promedio: {avg_c:.0f} kWp")}
-      {_kpi("Usuarios Equiv.", f"{_fmt_num(round(data.get('usuariosEquiv') or 0))} mil", "",
-            "", f"promedio: {avg_u:.0f}")}
-      {_kpi("Beneficiarios", f"{_fmt_num(round(data.get('beneficiariosEquiv') or 0))} mil", "",
-            "", f"promedio: {avg_b:.0f}")}
-    </div>
+    _stats_html = ""
+    if (stats_fechas.get("con_operacion") or 0) > 0 or (stats_fechas.get("con_registro") or 0) > 0:
+        _stats_html = f"""
     <p class="meta" style="margin-bottom:8px">
       {_fmt_num(stats_fechas.get("con_operacion"))} CEs con fecha de operación ·
       {_fmt_num(stats_fechas.get("con_registro"))} con fecha de registro
     </p>"""
+    kpis = f"""
+    {_section("INDICADORES GENERALES")}
+    <div class="kpi-grid-3">
+      {_kpi("CEs Implementadas", _fmt_num(impl), "", "#92400E")}
+      {_kpi("Inversión Estimada", _fmt_cop(data.get("inversionEstimada")), "",
+            "", f"promedio: {_fmt_cop(avg_i)} / CE")}
+      {_kpi("Capacidad Instalada", _fmt_num(round(data.get("capacidadKwp") or 0)), "kWp",
+            "", f"promedio: {round(avg_c)} kWp")}
+      {_kpi("Usuarios Equiv.", f"{_fmt_num(round(data.get('usuariosEquiv') or 0))} mil", "",
+            "", f"promedio: {round(avg_u)} mil")}
+      {_kpi("Beneficiarios", f"{_fmt_num(round(data.get('beneficiariosEquiv') or 0))} mil", "",
+            "", f"promedio: {round(avg_b)} mil")}
+    </div>{_stats_html}"""
 
     # ── MAPA — screenshot Leaflet del frontend (más fiel) o Plotly Scattergeo ──
     puntos = data.get("puntos", [])
@@ -1320,28 +1650,25 @@ async def _build_comunidades(captures: dict | None = None, params: dict | None =
     cap_tipo = captures.get("bar_tipo")
     cap_fuente = captures.get("bar_fuente")
 
-    por_estado = data.get("porEstado", [])
+    por_estado = _top_with_otros(data.get("porEstado", []), "estado", 6)
     bar_est_plot = bar_chart(
         [r["estado"] for r in por_estado],
         [r["count"] for r in por_estado],
-        "CES POR ESTADO", "#F59E0B", horizontal=True,
+        "CES POR ESTADO", "#E8A838", horizontal=True,
     ) if por_estado else ""
 
-    por_tipo = data.get("porTipoCE", [])[:10]
+    por_tipo = _top_with_otros(data.get("porTipoCE", []), "tipo", 8)
     bar_tipo_plot = bar_chart(
         [r["tipo"] for r in por_tipo],
         [r["count"] for r in por_tipo],
-        "CES POR TIPO DE CE", "#06B6D4", horizontal=True,
+        "CES POR TIPO", "#0E7490", horizontal=True,
     ) if por_tipo else ""
 
-    por_fuente_raw = sorted(
-        data.get("porFuenteEnergia", []),
-        key=lambda r: r["count"], reverse=True,
-    )[:10]
+    por_fuente_raw = _top_with_otros(data.get("porFuenteEnergia", []), "fuente", 8)
     bar_fuente_plot = bar_chart(
         [r["fuente"] for r in por_fuente_raw],
         [r["count"] for r in por_fuente_raw],
-        "CES POR TIPO DE ENERGÍA (Top 10)", "#8B5CF6", horizontal=True,
+        "CES POR FUENTE", "#8B5CF6", horizontal=True,
     ) if por_fuente_raw else ""
 
     def _chart_block(capture, plotly, title):
@@ -1353,19 +1680,17 @@ async def _build_comunidades(captures: dict | None = None, params: dict | None =
 
     charts_3col = (
         _chart_block(cap_est, bar_est_plot, "CES POR ESTADO")
-        + _chart_block(cap_tipo, bar_tipo_plot, "CES POR TIPO DE CE")
-        + _chart_block(cap_fuente, bar_fuente_plot, "CES POR TIPO DE ENERGÍA")
+        + _chart_block(cap_tipo, bar_tipo_plot, "CES POR TIPO")
+        + _chart_block(cap_fuente, bar_fuente_plot, "CES POR FUENTE")
     )
-    if cap_est or cap_tipo or cap_fuente:
-        charts_3col = _section("DISTRIBUCIÓN DE CEs") + charts_3col
 
     # ── TABLA DEPARTAMENTOS ──
     por_dept = sorted(data.get("porDepartamento", []), key=lambda r: r["count"], reverse=True)
     dept_rows = "".join(
-        f"<tr><td>{r['departamento']}</td>"
-        f"<td style='text-align:right;color:#92400E'>{_fmt_num(r['count'])}</td>"
-        f"<td style='text-align:right;color:#0E7490'>{_fmt_num(r.get('capacidad',0),1)} kWp</td>"
-        f"<td style='text-align:right;color:#6D28D9'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
+        f"<tr><td>{_rotulo_depto(r['departamento'])}</td>"
+        f"<td style='text-align:right'>{_fmt_num(r['count'])}</td>"
+        f"<td style='text-align:right'>{_fmt_num(r.get('capacidad',0))} kWp</td>"
+        f"<td style='text-align:right'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
         for r in por_dept
     )
     dept_table = f"""
@@ -1377,25 +1702,26 @@ async def _build_comunidades(captures: dict | None = None, params: dict | None =
       <tbody>{dept_rows}</tbody>
     </table>""" if dept_rows else ""
 
-    # ── TABLA MUNICIPIOS (top 30 por N° CEs) ──
-    por_muni_raw: dict = data.get("porMunicipio", {})
-    all_munis = []
-    for dept, munis in por_muni_raw.items():
-        for m in munis:
-            all_munis.append({**m, "departamento": dept})
-    all_munis.sort(key=lambda r: r.get("count", 0), reverse=True)
-    muni_rows = "".join(
-        f"<tr><td>{r['departamento']}</td><td>{r.get('municipio','')}</td>"
-        f"<td style='text-align:right;color:#F59E0B'>{_fmt_num(r.get('count',0))}</td>"
-        f"<td style='text-align:right;color:#06B6D4'>{_fmt_num(r.get('capacidad',0),1)} kWp</td>"
-        f"<td style='text-align:right;color:#8B5CF6'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
-        for r in all_munis[:30]
-    )
-    muni_table = f"""
-    {_section("DETALLE POR MUNICIPIO (Top 30)")}
+    # ── TABLA MUNICIPIOS — solo al filtrar un departamento (igual que la página) ──
+    muni_table = ""
+    _f_depto = params.get("departamento", "") or ""
+    if _f_depto:
+        _depto_label = _rotulo_depto(_f_depto)
+        munis = sorted(
+            (data.get("porMunicipio") or {}).get(_f_depto, []),
+            key=lambda r: r.get("count", 0), reverse=True,
+        )
+        muni_rows = "".join(
+            f"<tr><td>{r.get('municipio','')}</td>"
+            f"<td style='text-align:right'>{_fmt_num(r.get('count',0))}</td>"
+            f"<td style='text-align:right'>{_fmt_num(r.get('capacidad',0))} kWp</td>"
+            f"<td style='text-align:right'>{_fmt_cop(r.get('inversion',0))}</td></tr>"
+            for r in munis
+        )
+        muni_table = f"""
+    {_section(f"DETALLE POR MUNICIPIO — {_depto_label}")}
     <table>
-      <thead><tr><th>Departamento</th><th>Municipio</th>
-        <th style="text-align:right">N° CEs</th>
+      <thead><tr><th>Municipio</th><th style="text-align:right">N° CEs</th>
         <th style="text-align:right">Capacidad (kWp)</th>
         <th style="text-align:right">Inversión estimada</th></tr></thead>
       <tbody>{muni_rows}</tbody>
@@ -1406,9 +1732,10 @@ async def _build_comunidades(captures: dict | None = None, params: dict | None =
         body += _section("CES — MAPA DE UBICACIÓN")
         body += f'<div class="mapa-pdf-wrap">{_chart(map_b64)}</div>'
     body += charts_3col
-    body += dept_table + muni_table
+    body += muni_table if _f_depto else dept_table
 
-    return _full_html("Comunidades Energéticas", body, str(data.get("ultima_actualizacion", "")))
+    return _full_html("Comunidades Energéticas", body, str(data.get("ultima_actualizacion", "")),
+                      body_class="pdf-ce", page_background="#F4F6FB")
 
 
 # ── Subsidios ─────────────────────────────────────────────────────────────────
@@ -1669,10 +1996,10 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
     kpis = f"""
     {_section("INDICADORES GENERALES")}
     <div class="kpi-grid">
-      {_kpi("Usuarios Planeados",  _fmt_num(plan_u), "", "#E8A838")}
-      {_kpi("Usuarios Ejecutados", _fmt_num(ejec_u), "", "#34D399")}
-      {_kpi("kWp Planeado",        _fmt_num(kwp_p, 1), "kWp", "#FB923C")}
-      {_kpi("kWp Ejecutado",       _fmt_num(kwp_e, 1), "kWp", "#60A5FA")}
+      {_kpi("Usuarios Planeados",  _fmt_num(plan_u), "", "", "Meta total del programa")}
+      {_kpi("Usuarios Ejecutados", _fmt_num(ejec_u), "", "", "Instalaciones completadas")}
+      {_kpi("kWp Planeado",        _fmt_compacto(kwp_p, 2), "kWp", "", "Potencia solar planificada")}
+      {_kpi("kWp Ejecutado",       _fmt_compacto(kwp_e, 2), "kWp", "", "Potencia solar instalada")}
     </div>"""
 
     gauge_html = f"""
@@ -1681,8 +2008,8 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
       <div class="gauge-pdf-wrap">{_gauge_pdf(efic, "Eficiencia General", "#E8A838")}</div>
       <div class="chart-wrap" style="display:flex;align-items:center;">
         <div>
-          {_kpi("Avance Usuarios", _pct(ejec_u / plan_u * 100 if plan_u else 0), "", "#34D399")}
-          {_kpi("Avance kWp",      _pct(kwp_e / kwp_p * 100 if kwp_p else 0), "", "#60A5FA")}
+          {_kpi("Planeado",  _fmt_num(plan_u), "", "", "usuarios")}
+          {_kpi("Ejecutado", _fmt_num(ejec_u), "", "", "usuarios")}
         </div>
       </div>
     </div>"""
@@ -1696,8 +2023,8 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
                 "Planeado":  [float(r.get("planeado") or 0) for r in meses_data],
                 "Ejecutado": [float(r.get("ejecutado") or 0) for r in meses_data],
             },
-            "USUARIOS POR MES — PLANEADO VS EJECUTADO",
-            colors=["#FBBF24", "#34D399"],
+            "PLANEADO VS EJECUTADO · USUARIOS POR MES",
+            colors=["#E8A838", "#10B981"],
         ) if meses_data else ""
     )
 
@@ -1710,30 +2037,11 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
                 "Planeado":  [float(r.get("planeado") or 0) for r in eprog_data],
                 "Ejecutado": [float(r.get("ejecutado") or 0) for r in eprog_data],
             },
-            "AVANCE POR PROGRAMA",
+            "EFICIENCIA POR PROGRAMA",
             horizontal=True,
-            colors=["#FBBF24", "#34D399"],
+            colors=["#E8A838", "#10B981"],
         ) if eprog_data else ""
     )
-
-    # Tabla de eficiencia por programa
-    ep_rows = "".join(
-        f"<tr><td>{r['programa']}</td>"
-        f"<td style='text-align:right'>{_fmt_num(float(r.get('planeado') or 0))}</td>"
-        f"<td style='text-align:right;color:#34D399'>{_fmt_num(float(r.get('ejecutado') or 0))}</td>"
-        f"<td style='text-align:right;color:#F59E0B'>{float(r.get('eficiencia_pct') or 0):.1f}%</td></tr>"
-        for r in eprog_data
-    )
-    ep_table = f"""
-    <div style="break-inside:avoid;page-break-inside:avoid;">
-    {_section("DETALLE POR PROGRAMA")}
-    <table>
-      <thead><tr><th>Programa</th><th style="text-align:right">Planeado</th>
-        <th style="text-align:right">Ejecutado</th><th style="text-align:right">Eficiencia</th>
-      </tr></thead>
-      <tbody>{ep_rows}</tbody>
-    </table>
-    </div>""" if ep_rows else ""
 
     # ── Curvas S — screenshots del frontend (mismo origen que el tablero) ──
     curvas_cs_html = ""
@@ -1749,8 +2057,8 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
             total_p_cs  = sum(p.get("potencia") or 0 for p in _solar_projs)
             curvas_kpis = f"""
             <div class="kpi-grid" style="margin-bottom:8px">
-              {_kpi("Número de Usuarios",       _fmt_num(total_u_cs),       "",    "#E8A838")}
-              {_kpi("Potencia Total Instalada", _fmt_num(total_p_cs, dec=3), "MWp", "#60A5FA")}
+              {_kpi("Número de usuarios",       _fmt_num(total_u_cs),       "",    "#92400E")}
+              {_kpi("Potencia total instalada", _fmt_compacto(total_p_cs, 3), "mWp", "#0E7490")}
             </div>"""
             _solar_imgs = [
                 captures.get("curva_obras_civiles"),
@@ -1762,7 +2070,7 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
                 _row1 = "".join(_chart(img) for img in _solar_imgs[:2] if img)
                 _row2 = "".join(_chart(img) for img in _solar_imgs[2:] if img)
                 curvas_cs_html = (
-                    f'{_section("CURVAS S — AVANCE DEL PROGRAMA")}'
+                    f'{_section("CURVAS S POR PROYECTO")}'
                     + curvas_kpis
                     + (f'<div class="chart-row">{_row1}</div>' if _row1 else "")
                     + (f'<div class="chart-row">{_row2}</div>' if _row2 else "")
@@ -1780,10 +2088,10 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
         f"<td>{r.get('departamento','')}</td>"
         f"<td>{r.get('municipio','')}</td>"
         f"<td>{r.get('tipo_solucion','')}</td>"
-        f"<td style='text-align:right'>{_fmt_num(float(r.get('inversion') or 0), 1)}</td>"
+        f"<td style='text-align:right'>{_fmt_cop(float(r.get('inversion') or 0))}</td>"
         f"<td>{r.get('mes','')}</td>"
-        f"<td style='text-align:right'>{_fmt_num(float(r.get('planeado_usuarios') or 0))}</td>"
-        f"<td style='text-align:right'>{_fmt_num(float(r.get('ejecutado_usuarios') or 0))}</td>"
+        f"<td style='text-align:right'>{_fmt_compacto(float(r.get('planeado_usuarios') or 0), 3)}</td>"
+        f"<td style='text-align:right'>{_fmt_compacto(float(r.get('ejecutado_usuarios') or 0), 3)}</td>"
         f"<td style='text-align:right'>{_fmt_num(float(r.get('kwp_planeado') or 0), 1)}</td>"
         f"<td style='text-align:right'>{_fmt_num(float(r.get('kwp_ejecutado') or 0), 1)}</td>"
         f"</tr>"
@@ -1794,16 +2102,16 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
         td_footer = (
             f"<tr class='tr-total' style='border-top:2px solid #E8A838'>"
             f"<td colspan='5'>TOTALES</td>"
-            f"<td style='text-align:right'>{_fmt_num(float(tabla_totals.get('inversion') or 0), 1)}</td>"
+            f"<td style='text-align:right'>{_fmt_cop(float(tabla_totals.get('inversion') or 0))}</td>"
             f"<td></td>"
-            f"<td style='text-align:right'>{_fmt_num(float(tabla_totals.get('planeado_usuarios') or 0))}</td>"
-            f"<td style='text-align:right'>{_fmt_num(float(tabla_totals.get('ejecutado_usuarios') or 0))}</td>"
+            f"<td style='text-align:right'>{_fmt_compacto(float(tabla_totals.get('planeado_usuarios') or 0), 3)}</td>"
+            f"<td style='text-align:right'>{_fmt_compacto(float(tabla_totals.get('ejecutado_usuarios') or 0), 3)}</td>"
             f"<td style='text-align:right'>{_fmt_num(float(tabla_totals.get('kwp_planeado') or 0), 1)}</td>"
             f"<td style='text-align:right'>{_fmt_num(float(tabla_totals.get('kwp_ejecutado') or 0), 1)}</td>"
             f"</tr>"
         )
     tabla_html = f"""
-    {_section("DETALLE DE IMPLEMENTACIÓN")}
+    {_section("DETALLE POR CONTRATO")}
     <table style="font-size:6.5pt;">
       <thead><tr>
         <th>Programa</th><th>Contratista</th><th>Departamento</th><th>Municipio</th>
@@ -1826,13 +2134,13 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
     or_data = or_raw.get("data", []) if isinstance(or_raw, dict) else []
     or_totals = or_raw.get("totals") if isinstance(or_raw, dict) else None
     or_rows_html = "".join(
-        f"<tr><td style='text-align:right'>{r.get('n','')}</td>"
+        f"<tr><td style='text-align:right'>{_fmt_num(r.get('n'))}</td>"
         f"<td>{r.get('departamento','')}</td>"
         f"<td>{r.get('municipio','')}</td>"
         f"<td style='text-align:right'>{_fmt_cop(float(r.get('valor') or 0))}</td>"
         f"<td style='text-align:right'>{_fmt_num(float(r.get('n_ce') or 0))}</td>"
         f"<td style='text-align:right'>{_fmt_num(float(r.get('usuarios') or 0))}</td>"
-        f"<td style='text-align:right'>{r.get('potencia_mwp','')}</td>"
+        f"<td style='text-align:right'>{_fmt_num(r.get('potencia_mwp'), 2)}</td>"
         f"<td>{r.get('or_generador','')}</td>"
         f"<td>{r.get('tipo_de_proyecto','')}</td>"
         f"<td>{r.get('zona','')}</td></tr>"
@@ -1846,7 +2154,7 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
             f"<td style='text-align:right'>{_fmt_cop(float(or_totals.get('total_valor') or 0))}</td>"
             f"<td style='text-align:right'>{_fmt_num(float(or_totals.get('total_n_ce') or 0))}</td>"
             f"<td style='text-align:right'>{_fmt_num(float(or_totals.get('total_usuarios') or 0))}</td>"
-            f"<td style='text-align:right'>{or_totals.get('total_potencia_mwp','')}</td>"
+            f"<td style='text-align:right'>{_fmt_num(or_totals.get('total_potencia_mwp'), 2)}</td>"
             f"<td colspan='3'></td></tr>"
         )
     or_table = f"""
@@ -1861,9 +2169,11 @@ async def _build_colombia_solar(captures: dict | None = None, params: dict | Non
       <tbody>{or_rows_html}{or_footer}</tbody>
     </table>""" if or_rows_html else ""
 
-    body += ep_table + curvas_cs_html + tabla_html + or_table
+    body += tabla_html + or_table + curvas_cs_html
 
-    return _full_html("Colombia Solar", body, str(kd.get("ultima_actualizacion", "")))
+    fecha_datos = _fmt_iso_co(kd.get("ultima_actualizacion"))
+    return _full_html("Colombia Solar", body, fecha_datos,
+                      body_class="pdf-ce", page_background="#F4F6FB")
 
 
 # ── Energía (SIN) ─────────────────────────────────────────────────────────────
