@@ -173,12 +173,15 @@ def _postgres_disponible() -> bool:
         import psycopg2
         from core.config import settings
 
+        import os
+        # En CI el flujo apunta PG* a un puerto muerto. Se respetan esas
+        # variables para que la comprobación use el mismo destino que el flujo.
         conn = psycopg2.connect(
-            host=settings.POSTGRES_HOST,
-            port=settings.POSTGRES_PORT,
-            dbname=settings.POSTGRES_DB,
-            user=settings.POSTGRES_USER,
-            password=settings.POSTGRES_PASSWORD or None,
+            host=os.environ.get("PGHOST", settings.POSTGRES_HOST),
+            port=int(os.environ.get("PGPORT", settings.POSTGRES_PORT)),
+            dbname=os.environ.get("PGDATABASE", settings.POSTGRES_DB),
+            user=os.environ.get("PGUSER", settings.POSTGRES_USER),
+            password=os.environ.get("PGPASSWORD", settings.POSTGRES_PASSWORD or None),
             connect_timeout=2,
         )
         conn.close()
