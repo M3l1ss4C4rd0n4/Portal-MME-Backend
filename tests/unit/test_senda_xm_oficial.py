@@ -103,7 +103,9 @@ def test_no_carga_un_archivo_invalido_y_avisa(monkeypatch, entorno):
     serie_mala = _libro(entorno["dir"] / "mala.xlsx", paso=-0.05)   # cae 5 pp por día
     _xm(monkeypatch, entorno, {"mala.xlsx": serie_mala})
     r = m.vigilar_publicacion_xm(entorno["dir"])
-    assert entorno["cargas"] == [] and r["rechazados"] and entorno["avisos"][0][0] == "WARNING"
+    # CRITICO y no WARNING: XM publicó una serie que no se puede cargar, así que
+    # la Senda no se extiende por un fallo real y no por espera de la fuente.
+    assert entorno["cargas"] == [] and r["rechazados"] and entorno["avisos"][0][0] == "CRITICO"
 
 
 def test_archivo_ilegible_no_rompe_la_vigilancia(monkeypatch, entorno):
@@ -112,7 +114,8 @@ def test_archivo_ilegible_no_rompe_la_vigilancia(monkeypatch, entorno):
     monkeypatch.setattr(m, "listar_archivos_xm", lambda: [{"anio": 2026, "nombre": "x.xlsx", "publicado": "2026-11-28"}])
     monkeypatch.setattr(m, "descargar_archivo_xm", falla)
     r = m.vigilar_publicacion_xm(entorno["dir"])
-    assert r["rechazados"][0]["archivo"] == "x.xlsx" and entorno["avisos"][0][0] == "WARNING"
+    # CRITICO: un archivo publicado que no se puede leer impide extender la Senda.
+    assert r["rechazados"][0]["archivo"] == "x.xlsx" and entorno["avisos"][0][0] == "CRITICO"
 
 
 def test_la_lectura_diaria_del_pdf_no_pisa_los_dias_oficiales():

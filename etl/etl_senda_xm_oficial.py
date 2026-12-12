@@ -8,6 +8,8 @@ Fuente: .../PlaneacionOperacion/Senda de Referencia/<AÑO>/Supuestos_Resultados_
 Hoja «Senda_Embalse»: fila con «Fecha | Embalse SIN Diario [%]»; el valor viene como fracción 0-1.
 """
 import asyncio
+import hashlib
+import json
 import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -22,6 +24,12 @@ MIN_DIAS = 100                      # una estación trae ~150-215 días
 RANGO_PLAUSIBLE = (30.0, 100.0)     # % del volumen útil
 SALTO_MAX_PP = 2.0                  # variación diaria máxima plausible de la curva
 MAX_BYTES = 16 * 1024 * 1024
+
+# Un mismo archivo con el mismo error no debe avisar en cada corrida (3 veces al día).
+# La huella del texto (archivo + error) se guarda en Redis durante esta ventana: mismo
+# texto => silencio; error distinto o ventana vencida => se vuelve a avisar.
+HORAS_ANTIDUPLICADO_AVISO = 24
+ESTADO_VIGILANCIA = ".estado_vigilancia.json"
 
 
 def estacion_para(fecha: date) -> str:
@@ -147,18 +155,83 @@ def descargar_archivo_xm(anio: int, nombre: str, destino: Path, tamanio: Optiona
     datos = asyncio.run(pc.descargar_fichero(f"{RAIZ_XM}/{anio}/{nombre}"))
     if not datos or not datos.startswith(b"PK") or len(datos) > MAX_BYTES:
         raise ValueError(f"Descarga inválida de {nombre}")
-    destino.parent.mkdir(parents=True, exist_ok=True)
+    # B (dic-2026): antes se creaba `destino.parent` (data/) y se escribía en `destino`
+    # (data/senda_xm/), que nunca existía → FileNotFoundError en cada corrida.
+    destino.mkdir(parents=True, exist_ok=True)
     ruta = destino / nombre
     ruta.write_bytes(datos)
     return ruta
 
 
-def avisar(texto: str, severidad: str) -> None:
+def _enviar_tecnico(texto: str, severidad: str) -> None:
+    from domain.services.notification_service import broadcast_alert
+    broadcast_alert(texto, severity=severidad, is_daily=False, tecnica=True)
+
+
+def _redis():
+    import redis as _redis_mod
+
+    return _redis_mod.Redis(host='localhost', port=6379, db=1, socket_timeout=2)
+
+
+def _huella_aviso(texto: str) -> str:
+    return hashlib.sha256(texto.encode('utf-8')).hexdigest()[:32]
+
+
+def _ya_avisado(huella: str) -> bool:
     try:
-        from domain.services.notification_service import broadcast_alert
-        broadcast_alert(texto, severity=severidad, is_daily=False, tecnica=True)
+        return _redis().get('senda:aviso:' + huella) is not None
+    except Exception as e:
+        # Sin Redis se avisa: perder un aviso es peor que repetirlo.
+        logger.warning("[SENDA_XM] No se pudo leer el antiduplicado: %s", e)
+        return False
+
+
+def _recordar_aviso(huella: str) -> None:
+    try:
+        _redis().setex('senda:aviso:' + huella, HORAS_ANTIDUPLICADO_AVISO * 3600, '1')
+    except Exception as e:
+        logger.warning("[SENDA_XM] No se pudo guardar el antiduplicado: %s", e)
+
+
+def avisar(texto: str, severidad: str) -> None:
+    """Aviso técnico con antiduplicado: mismo texto, como mucho una vez cada 24 h.
+
+    Mismo archivo + mismo error => un aviso y silencio hasta que cambie la situación
+    (texto distinto) o venza la ventana.
+    """
+    huella = _huella_aviso(texto)
+    if _ya_avisado(huella):
+        logger.info("[SENDA_XM] Aviso repetido omitido: %s", texto[:120])
+        return
+    try:
+        _enviar_tecnico(texto, severidad)
     except Exception as e:
         logger.error("[SENDA_XM] No se pudo enviar el aviso: %s", e)
+        return
+    _recordar_aviso(huella)
+
+
+def _ruta_estado(destino: Path) -> Path:
+    return destino / ESTADO_VIGILANCIA
+
+
+def _escribir_estado(destino: Path, rechazados: List[Dict[str, Any]], fin_bd: date) -> None:
+    """Deja constancia de la última vigilancia, para que los latidos distingan
+    «XM todavía no publica» de «XM publicó algo que no se pudo leer o validar»."""
+    try:
+        destino.mkdir(parents=True, exist_ok=True)
+        estado = {
+            'actualizado_en': datetime.now().isoformat(timespec='seconds'),
+            'fin_bd': str(fin_bd),
+            'rechazados': rechazados,
+        }
+        ruta = _ruta_estado(destino)
+        tmp = ruta.with_suffix('.tmp')
+        tmp.write_text(json.dumps(estado, ensure_ascii=False, indent=2), encoding='utf-8')
+        tmp.replace(ruta)
+    except Exception as e:
+        logger.warning("[SENDA_XM] No se pudo escribir el estado de vigilancia: %s", e)
 
 
 def vigilar_publicacion_xm(destino: Optional[Path] = None) -> Dict[str, Any]:
@@ -167,6 +240,10 @@ def vigilar_publicacion_xm(destino: Optional[Path] = None) -> Dict[str, Any]:
     Un archivo que no extiende lo ya cargado (p. ej. una estación pasada) se ignora sin ruido.
     """
     destino = destino or Path(__file__).resolve().parent.parent / "data" / "senda_xm"
+    try:
+        destino.mkdir(parents=True, exist_ok=True)
+    except Exception as e:
+        logger.warning("[SENDA_XM] No se pudo crear %s: %s", destino, e)
     bd = leer_bd()
     fin_bd = max(bd) if bd else date.min
     resultado: Dict[str, Any] = {"fin_bd": str(fin_bd), "cargados": [], "rechazados": []}
@@ -175,21 +252,27 @@ def vigilar_publicacion_xm(destino: Optional[Path] = None) -> Dict[str, Any]:
             ruta = descargar_archivo_xm(item["anio"], item["nombre"], destino, item.get("tamanio"))
             serie = leer_senda(ruta)
         except Exception as e:
-            resultado["rechazados"].append({"archivo": item["nombre"], "motivo": str(e)})
-            avisar(f"⚠️ Senda CREG: XM publicó «{item['nombre']}» pero no se pudo leer: {e}. No se cargó nada.", "WARNING")
+            resultado["rechazados"].append({"archivo": item["nombre"], "publicado": item.get("publicado"),
+                                            "motivo": str(e)})
+            # Crítico y no WARNING: si XM publicó y no se puede leer, la Senda no se
+            # extiende por un fallo real, no por espera de la fuente.
+            avisar(f"⚠️ Senda CREG: XM publicó «{item['nombre']}» pero no se pudo leer: {e}. No se cargó nada.",
+                   "CRITICO")
             continue
         if max(serie, default=date.min) <= fin_bd:
             continue  # no aporta días nuevos
         fallas = problemas(serie)
         if fallas:
-            resultado["rechazados"].append({"archivo": item["nombre"], "motivo": "; ".join(fallas)})
+            resultado["rechazados"].append({"archivo": item["nombre"], "publicado": item.get("publicado"),
+                                            "motivo": "; ".join(fallas)})
             avisar(f"⚠️ Senda CREG: «{item['nombre']}» extiende la serie pero NO pasó la validación ({'; '.join(fallas)}). "
-                   "No se cargó: revisar a mano con ./15_senda.sh validar.", "WARNING")
+                   "No se cargó: revisar a mano con ./15_senda.sh validar.", "CRITICO")
             continue
         n = cargar_serie(serie, item["nombre"])
         fin_bd = max(serie)
         resultado["cargados"].append({"archivo": item["nombre"], "dias": n, "hasta": str(fin_bd)})
         avisar(f"✅ Senda CREG: se cargó la publicación oficial de XM «{item['nombre']}» ({n} días, "
                f"{min(serie)} → {fin_bd}).", "INFO")
+    _escribir_estado(destino, resultado["rechazados"], fin_bd)
     resultado["fin_bd"] = str(fin_bd)
     return resultado

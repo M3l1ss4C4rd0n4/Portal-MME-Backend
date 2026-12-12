@@ -23,16 +23,26 @@ Un latido no pregunta "¿el proceso está vivo?" sino "¿esto sigue produciendo?
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
+
+# C y D (dic-2026): la columna `fecha` de estas tablas es un DÍA, no un instante.
+# Medir la edad desde las 00:00 de ese día le suma hasta 24 h que el dato no
+# tuvo de retraso; con umbrales en el borde exacto eso basta para que el latido
+# de las 06:10 marque rojo con el dato al día. Se mide desde el FINAL del día
+# del dato, y los umbrales se fijaron con el rezago real medido sobre las
+# últimas 60 fechas (herramienta rezago_latidos.py, corrida del 2026-12-12).
+REZAGO_CU_HORAS = 120       # peor caso medido 102 h (D-4 a las 06:10) + 18 h de margen
+REZAGO_LOSSES_HORAS = 144   # peor caso medido 126 h (D-5) + 18 h de margen
 
 
 @dataclass
@@ -42,6 +52,7 @@ class Latido:
     que_vigila: str
     max_rezago_horas: float
     critico: bool = False
+    desde_fin_dia: bool = False  # `marca` es una fecha sin hora: cuenta desde el final de ese día
 
 
 @dataclass
@@ -51,6 +62,10 @@ class Resultado:
     detalle: str
     ok: bool
     marca: Optional[datetime] = None
+    # La serie está agotada pero la fuente (XM) todavía no publica lo que la
+    # extiende: no es una falla del portal. Se usa para la cadencia del aviso.
+    esperando_fuente: bool = False
+    esperando_fuente_dias: int = 0
 
 
 # ── Tablas que deben seguir creciendo ────────────────────────────────────
@@ -76,8 +91,10 @@ LATIDOS_TABLA = [
      "SELECT MAX(fecha_evaluacion) FROM sector_energetico.predictions_quality_history"),
     # 6 días: depende de DemaReal, que medimos completo recién en D-5 (XM la
     # publica parcial hasta 4 días). Un umbral más corto daría rojo permanente
-    # por un retraso que es de la fuente, no del sistema.
-    (Latido('losses_detailed', 'Cálculo de pérdidas no técnicas', 144),
+    # por un retraso que es de la fuente, no del sistema. Se cuenta desde el
+    # final del día del dato (ver REZAGO_LOSSES_HORAS).
+    (Latido('losses_detailed', 'Cálculo de pérdidas no técnicas', REZAGO_LOSSES_HORAS,
+            desde_fin_dia=True),
      "SELECT MAX(fecha)::timestamp FROM sector_energetico.losses_detailed"),
     # OJO: no se usa `actualizado_en`. La tarea semanal re-inserta 3 valores
     # semilla de 2024 y eso mantiene esa columna fresca, enmascarando que la
@@ -85,7 +102,12 @@ LATIDOS_TABLA = [
     # fecha de PUBLICACIÓN de la curva vigente.
     (Latido('senda_referencia', 'Publicación vigente de la Senda CREG', 24 * 120, critico=True),
      "SELECT MAX(fecha_publicacion)::timestamp FROM sector_energetico.senda_referencia"),
-    (Latido('cu_daily', 'Costo Unitario diario', 96),
+    # La fuente entrega el día D con 3–4 días de rezago y el CU se recalcula a
+    # las 10:00; a las 06:10 el último dato es D-3 o D-4. Contando desde el
+    # final del día del dato, la edad en el peor latido queda en 102 h, así que
+    # el umbral es 120 h: 18 h de margen, y sigue marcando rojo si la fuente se
+    # detiene de verdad (ver REZAGO_CU_HORAS).
+    (Latido('cu_daily', 'Costo Unitario diario', REZAGO_CU_HORAS, desde_fin_dia=True),
      "SELECT MAX(fecha)::timestamp FROM sector_energetico.cu_daily"),
     (Latido('etl_lineage', 'Pipeline de ontología', 24),
      "SELECT MAX(iniciado_en) FROM ontologia.etl_lineage"),
@@ -97,6 +119,11 @@ LATIDOS_LOG = [
     (Latido('etl_xm_log', 'Log del ETL de XM', 12), 'logs/etl_postgresql_cron.log'),
     (Latido('anomalies_pnt_log', 'Log del ETL de anomalías PNT', 12), 'logs/etl/anomalies_pnt_cron.log'),
     (Latido('senda_log', 'Log del ETL de la senda CREG', 36), 'logs/etl/senda_referencia_pdf_cron.log'),
+    # La vigilancia de la Senda oficial en XM corre 3 veces al día y deja este
+    # archivo en cada corrida. Sin este latido, si la tarea muere, el margen de
+    # la Senda diría «esperando a XM» para siempre aunque nadie esté vigilando.
+    (Latido('senda_xm_watcher', 'Vigilancia de la Senda oficial en XM', 24),
+     'data/senda_xm/.estado_vigilancia.json'),
     (Latido('quality_log', 'Log del monitor de predicciones', 30), 'logs/etl/quality_monitor.log'),
     # OJO: para los watchers NO se mira el log, se mira el archivo de estado.
     # El log se escribe cada 5 minutos aunque el watcher esté bloqueado (una
@@ -123,6 +150,21 @@ SERVICIOS_VIGILADOS = [
     'telegram-polling', 'whatsapp-bot',
 ]
 
+# E (dic-2026): un cambio en tests/ no lo carga ningún servicio. OJO: scripts/ SÍ se importa en ejecución
+# (tasks.ontologia_tasks y tasks.anomaly_tasks importan scripts.ontologia / scripts.alertas_energeticas; whatsapp_bot también), por eso NO se excluye. Antes
+# cualquier .py versionado contaba como «código nuevo» y marcaba los 6 servicios
+# como atrasados; se excluyen los directorios que no se importan en ejecución.
+# Ante la duda, avisar: lo que no esté aquí sigue contando.
+DIRECTORIOS_NO_EJECUTABLES = ('tests/', 'experiments/', 'ejemplos/', 'docs/')
+
+
+def _es_python_ejecutable(rel: str) -> bool:
+    """¿Este .py puede acabar cargado por un servicio en ejecución?"""
+    rel = rel.replace('\\', '/')
+    if rel.startswith('./'):
+        rel = rel[2:]
+    return not any(rel.startswith(d) for d in DIRECTORIOS_NO_EJECUTABLES)
+
 
 def _consultar_marca(sql: str) -> Optional[datetime]:
     from infrastructure.database.manager import db_manager
@@ -138,6 +180,15 @@ def _consultar_marca(sql: str) -> Optional[datetime]:
     return marca.replace(tzinfo=None) if marca.tzinfo is not None else marca
 
 
+def _rezago_horas(marca: datetime, ahora: datetime, latido: Latido) -> float:
+    """Horas transcurridas desde la marca, contando desde el final del día si el
+    latido vigila una columna `fecha` (sin hora)."""
+    referencia = marca
+    if latido.desde_fin_dia and marca.hour == 0 and marca.minute == 0 and marca.second == 0:
+        referencia = marca + timedelta(days=1)
+    return max(0.0, (ahora - referencia).total_seconds() / 3600)
+
+
 def revisar_tablas() -> List[Resultado]:
     """¿Cada tabla crítica sigue recibiendo filas?"""
     out = []
@@ -151,7 +202,7 @@ def revisar_tablas() -> List[Resultado]:
         if marca is None:
             out.append(Resultado(latido, None, "la tabla está vacía", False))
             continue
-        rezago = (ahora - marca).total_seconds() / 3600
+        rezago = _rezago_horas(marca, ahora, latido)
         ok = rezago <= latido.max_rezago_horas
         out.append(Resultado(
             latido, round(rezago, 1),
@@ -202,6 +253,8 @@ def _codigo_modificado_despues(arranque: datetime) -> bool:
         if r.returncode != 0:
             return True
         for rel in r.stdout.splitlines():
+            if not _es_python_ejecutable(rel):
+                continue
             ruta = RAIZ / rel
             if ruta.is_file() and datetime.fromtimestamp(ruta.stat().st_mtime) > arranque:
                 return True
@@ -223,11 +276,15 @@ def revisar_servicios() -> List[Resultado]:
         # Último commit que tocó CÓDIGO, no simplemente HEAD: un merge sin
         # cambios o un commit de documentación no deja obsoleto a nadie, y
         # compararse contra ellos produce falsos positivos que enseñan a
-        # ignorar el aviso — que es como mueren los monitoreos.
+        # ignorar el aviso — que es como mueren los monitoreos. Se excluyen los
+        # mismos directorios que no se importan en ejecución (E, dic-2026).
+        rutas_excluidas = [f':(exclude){d}**' for d in DIRECTORIOS_NO_EJECUTABLES]
         r = subprocess.run(
-            ['git', 'log', '-1', '--no-merges', '--format=%cI', '--', '*.py'],
+            ['git', 'log', '-1', '--no-merges', '--format=%cI', '--', '*.py', *rutas_excluidas],
             cwd=RAIZ, capture_output=True, text=True, timeout=10,
         )
+        if r.returncode != 0 or not r.stdout.strip():
+            raise RuntimeError(r.stderr.strip() or 'sin commits de código')
         fecha_commit = datetime.fromisoformat(r.stdout.strip()).replace(tzinfo=None)
     except Exception as e:
         return [Resultado(
@@ -279,6 +336,44 @@ LATIDOS_COBERTURA = [
 ]
 
 
+def _nombre_estacion_siguiente(fin: date) -> str:
+    """Nombre de la estación que debería publicarse después de la última fecha cargada."""
+    inicio = fin + timedelta(days=1)
+    if inicio.month == 12:
+        return f"Verano {inicio.year}-{(inicio.year + 1) % 100:02d}"
+    if inicio.month <= 4:
+        return f"Verano {inicio.year - 1}-{inicio.year % 100:02d}"
+    return f"Invierno {inicio.year}"
+
+
+def _rechazo_vigilancia_senda(ultima_carga: Optional[datetime]) -> Optional[dict]:
+    """Último archivo de XM que la vigilancia no pudo leer o validar, si es NUEVO.
+
+    Solo cuenta si se publicó después de la última carga oficial: un archivo
+    viejo ilegible no impide que la serie se extienda y no debe escalar el aviso.
+    """
+    ruta = RAIZ / 'data' / 'senda_xm' / '.estado_vigilancia.json'
+    try:
+        if not ruta.is_file():
+            return None
+        edad_h = (datetime.now() - datetime.fromtimestamp(ruta.stat().st_mtime)).total_seconds() / 3600
+        if edad_h > 48:  # la vigilancia corre 3 veces al día; 48 h = 6 corridas perdidas
+            return None
+        estado = json.loads(ruta.read_text(encoding='utf-8'))
+    except Exception as e:
+        logger.warning("[LATIDOS] No se pudo leer el estado de la vigilancia de la Senda: %s", e)
+        return None
+    for rechazo in estado.get('rechazados') or []:
+        publicado = rechazo.get('publicado')
+        try:
+            fecha_pub = date.fromisoformat(str(publicado)[:10])
+        except (TypeError, ValueError):
+            continue
+        if ultima_carga is None or fecha_pub > ultima_carga.date():
+            return rechazo
+    return None
+
+
 def revisar_cobertura() -> List[Resultado]:
     """¿Cuánto futuro le queda a las series que se publican por adelantado?"""
     out = []
@@ -292,13 +387,39 @@ def revisar_cobertura() -> List[Resultado]:
         if fin is None:
             out.append(Resultado(latido, None, "sin datos", False))
             continue
-        dias = (fin - hoy).days
+        # Días de calendario, no fracción de 24 h: a las 22:10 un fin de serie a
+        # 45 días exactos no debe leerse como 44 por haber pasado la tarde.
+        dias = (fin.date() - hoy.date()).days
         ok = dias >= COBERTURA_MINIMA_DIAS
+        detalle = (f"la serie termina el {fin:%Y-%m-%d}: quedan {dias} días. "
+                   f"Al agotarse, el valor se congela en silencio.")
+        esperando = False
+        esperando_dias = 0
+        if not ok:
+            try:
+                ultima_carga = _consultar_marca(
+                    "SELECT MAX(fecha_publicacion)::timestamp FROM sector_energetico.senda_referencia")
+            except Exception:
+                ultima_carga = None
+            rechazo = _rechazo_vigilancia_senda(ultima_carga)
+            if rechazo:
+                detalle = (
+                    f"la serie termina el {fin:%Y-%m-%d}: quedan {dias} días. XM publicó "
+                    f"«{rechazo.get('archivo')}» (publicado {rechazo.get('publicado') or 's/f'}) "
+                    f"y no se pudo leer/validar: {rechazo.get('motivo', '')}. No se cargó nada."
+                )
+            else:
+                esperando = True
+                esperando_dias = max(0, -dias)
+                detalle = (
+                    f"sin publicación de XM que extienda la serie desde el {fin:%Y-%m-%d}: "
+                    f"quedan {dias} días. Todavía no aparece la Senda {_nombre_estacion_siguiente(fin.date())}; "
+                    f"el sistema vigila el repositorio de XM y la cargará sola. "
+                    f"Al agotarse, el valor se congela en silencio."
+                )
         out.append(Resultado(
-            latido, round(-dias * 24.0, 1),
-            (f"la serie termina el {fin:%Y-%m-%d}: quedan {dias} días. "
-             f"Al agotarse, el valor se congela en silencio."),
-            ok, fin,
+            latido, round(-dias * 24.0, 1), detalle, ok, fin,
+            esperando_fuente=esperando, esperando_fuente_dias=esperando_dias,
         ))
     return out
 
@@ -308,9 +429,17 @@ def revisar_todo() -> List[Resultado]:
             + revisar_logs() + revisar_servicios())
 
 
-def construir_mensaje(resultados: List[Resultado]) -> Optional[str]:
-    """Mensaje para Telegram/correo. None si todo está sano."""
-    fallos = [r for r in resultados if not r.ok]
+def construir_mensaje(resultados: List[Resultado], omitir: Optional[set] = None) -> Optional[str]:
+    """Mensaje para Telegram/correo. None si todo está sano (o todo lo rojo ya se avisó).
+
+    `omitir`: nombres de latidos que siguen en rojo pero ya se avisaron dentro de
+    su ventana (p. ej. la Senda esperando a XM). Se dejan fuera del mensaje, pero
+    se nombran al pie para que el estado siga siendo honesto.
+    """
+    omitir = omitir or set()
+    todos_fallos = [r for r in resultados if not r.ok]
+    fallos = [r for r in todos_fallos if r.latido.nombre not in omitir]
+    omitidos = [r for r in todos_fallos if r.latido.nombre in omitir]
     if not fallos:
         return None
 
@@ -319,13 +448,17 @@ def construir_mensaje(resultados: List[Resultado]) -> Optional[str]:
         "🫀 *Latidos del sistema* — algo dejó de producir",
         "",
         f"{len(fallos)} de {len(resultados)} chequeos en rojo"
-        + (f", {len(criticos)} crítico(s)" if criticos else "") + ":",
+        + (f", {len(criticos)} crítico(s)" if criticos else "")
+        + (f" (+{len(omitidos)} ya avisado(s))" if omitidos else "") + ":",
         "",
     ]
     for r in sorted(fallos, key=lambda x: (not x.latido.critico, x.latido.nombre)):
         marca = "🔴" if r.latido.critico else "🟠"
         lineas.append(f"{marca} *{r.latido.que_vigila}*")
         lineas.append(f"   {r.detalle}")
+    if omitidos:
+        nombres = ', '.join(sorted(r.latido.que_vigila for r in omitidos))
+        lineas += ["", f"_Ya avisados en su ventana (siguen en rojo): {nombres}_"]
     lineas += [
         "",
         "_Un proceso que corre y no produce se ve igual que uno sano en el log._",

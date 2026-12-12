@@ -29,7 +29,36 @@ logger = logging.getLogger(__name__)
 # Recordatorio de una situación que no ha cambiado. Un día: lo suficiente para
 # que no se olvide, poco para que no sature.
 HORAS_RECORDATORIO = 24
+# Una serie que espera a un tercero (la Senda de XM) no cambia de un día a otro:
+# tras una semana sin publicación, el recordatorio pasa a semanal. El latido
+# crítico sigue visible en la foto (60_latidos.sh) todos los días.
+HORAS_RECORDATORIO_SEMANAL = 168
+DIAS_ESPERANDO_PARA_SEMANAL = 7
 CLAVE_HUELLA = 'latidos:huella'
+PREFIJO_AVISO = 'latidos:aviso:'
+
+
+def _ventana_horas(resultado) -> int:
+    """Ventana del recordatorio de un latido que espera a un tercero."""
+    if (getattr(resultado, 'esperando_fuente', False)
+            and getattr(resultado, 'esperando_fuente_dias', 0) >= DIAS_ESPERANDO_PARA_SEMANAL):
+        return HORAS_RECORDATORIO_SEMANAL
+    return HORAS_RECORDATORIO
+
+
+def _ya_avisado_latido(nombre: str) -> bool:
+    try:
+        return _redis().get(PREFIJO_AVISO + nombre) is not None
+    except Exception as e:
+        logger.warning("[LATIDOS] No se pudo leer el aviso previo de %s: %s", nombre, e)
+        return False
+
+
+def _recordar_aviso_latido(nombre: str, horas: int) -> None:
+    try:
+        _redis().setex(PREFIJO_AVISO + nombre, horas * 3600, '1')
+    except Exception as e:
+        logger.warning("[LATIDOS] No se pudo guardar el aviso de %s: %s", nombre, e)
 
 
 @app.task(
@@ -69,10 +98,28 @@ def revisar_latidos(self, notificar: bool = True):
         f"{resumen} | fallos: {', '.join(r.latido.nombre for r in fallos) or 'ninguno'}",
     )
 
-    mensaje = construir_mensaje(resultados)
-    huella = _huella(fallos)
+    mensaje = None
+    huella = None
     enviado = False
     omitido = False
+
+    # Los latidos que esperan a un tercero (la Senda de XM) llevan su propia
+    # ventana: un cambio en otro chequeo no debe arrastrarlos a cada mensaje.
+    omitir = set()
+    recordar = []  # (nombre, horas) de los que sí se incluyen en este mensaje
+    for r in fallos:
+        if not getattr(r, 'esperando_fuente', False):
+            continue
+        if _ya_avisado_latido(r.latido.nombre):
+            omitir.add(r.latido.nombre)
+        else:
+            recordar.append((r.latido.nombre, _ventana_horas(r)))
+
+    visibles = [r for r in fallos if r.latido.nombre not in omitir]
+    mensaje = construir_mensaje(resultados, omitir)
+    # La huella es del conjunto COMPLETO en rojo: si solo cambia lo que se omite
+    # (la Senda ya avisada), no hay una situación nueva que contar.
+    huella = _huella(fallos)
 
     if mensaje and notificar:
         if _misma_situacion(huella):
@@ -80,12 +127,12 @@ def revisar_latidos(self, notificar: bool = True):
             logger.info(
                 "[LATIDOS] Mismos %d latidos en rojo que la corrida anterior: "
                 "no se repite el aviso (recordatorio cada %dh)",
-                len(fallos), HORAS_RECORDATORIO,
+                len(visibles), HORAS_RECORDATORIO,
             )
         else:
             try:
                 from domain.services.notification_service import broadcast_alert
-                severidad = "CRITICO" if criticos else "WARNING"
+                severidad = "CRITICO" if any(r.latido.critico for r in visibles) else "WARNING"
                 broadcast_alert(
                     mensaje, severity=severidad, is_daily=False, tecnica=True
                 )
@@ -97,13 +144,15 @@ def revisar_latidos(self, notificar: bool = True):
             # próxima corrida reintenta en vez de darlo por avisado.
             if enviado:
                 _recordar_situacion(huella)
+                for nombre, horas in recordar:
+                    _recordar_aviso_latido(nombre, horas)
 
     return {
         'total': len(resultados),
         'fallos': len(fallos),
         'criticos': len(criticos),
         'notificado': enviado,
-        'omitido_por_repetido': omitido,
+        'omitido_por_repetido': omitido or (bool(fallos) and not mensaje),
         'detalle': [
             {'nombre': r.latido.nombre, 'ok': r.ok, 'detalle': r.detalle}
             for r in resultados
@@ -116,12 +165,18 @@ def _huella(fallos) -> str:
 
     Se usa el nombre de cada latido y no su detalle: el detalle lleva cifras
     vivas ("quedan 29 días", "arrancó hace 6d") que cambian en cada corrida y
-    harían que dos fotos idénticas se vieran distintas.
+    harían que dos fotos idénticas se vieran distintas. Sí distingue si un
+    latido está «esperando a un tercero» o en fallo real: el cambio de estado
+    (p. ej. la Senda pasa de esperar a «XM publicó y no se pudo leer») tiene que
+    avisar de inmediato.
     """
-    nombres = sorted(r.latido.nombre for r in fallos)
+    firmas = sorted(
+        f"{r.latido.nombre}:{'espera' if getattr(r, 'esperando_fuente', False) else 'fallo'}"
+        for r in fallos
+    )
     criticos = sorted(r.latido.nombre for r in fallos if r.latido.critico)
     return hashlib.sha256(
-        ('|'.join(nombres) + '#' + '|'.join(criticos)).encode('utf-8')
+        ('|'.join(firmas) + '#' + '|'.join(criticos)).encode('utf-8')
     ).hexdigest()[:32]
 
 
