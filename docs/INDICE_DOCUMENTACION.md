@@ -11,22 +11,15 @@ fila y la fecha de este índice.
 | Documento | Para qué | Última revisión |
 |---|---|---|
 | `README.md` (raíz) | Mapa del servidor: proyectos, carpetas y reglas | 2026-12-12 |
-| `CLAUDE.md` (raíz) | Reglas de trabajo de los asistentes de código | 2026-11-20 |
 | `server/docs/RUNBOOK.md` | Operación diaria: servicios, tareas, despliegue, avisos, respaldos y credenciales por nombre | 2026-12-12 |
 | `server/docs/INVENTARIO_SERVICIOS.md` | Servicio, puerto, unidad, responsable y salud | 2026-12-12 |
 | `server/RUNBOOK_PRODUCCION.md` | Detalle de API, monitoreo y base de datos | 2026-12-12 |
 | `server/README.md` | Guía del backend | 2026-12-12 |
-| `server/AGENTS.md` | Reglas del repositorio del backend | 2026-11-29 |
 | `server/docs/CRON_JOB_ETL_POSTGRESQL.md` | Las 39 entradas del crontab y su horario | 2026-12-12 |
 | `server/docs/SICOM_HIDROCARBUROS.md` | Extracción directa de los cubos SICOM por XMLA | 2026-11-29 |
 | `server/docs/METODOLOGIA_CU.md` | Metodología del Costo Unitario | 2026-09-01 |
 | `portal-direccion-mme/README.md` | Guía del portal web | 2026-12-12 |
-| `portal-direccion-mme/AGENTS.md` | Reglas del repositorio del portal | 2026-12-12 |
-| `portal-direccion-mme/CLAUDE.md` | Reglas para asistentes en el portal | 2026-12-12 |
-| `portal-direccion-mme/SKILL_PACK_V5.0.md` | Marco de diagnóstico y operación del frontend | 2026-12-12 |
 | `portal-direccion-mme/PROPUESTA_MAESTRA.md` | Arquitectura y estado del portal | 2026-12-12 |
-| `portal-direccion-mme/.knowledge/CODEMAP_COMPLETO.md` | Mapa de código y servicios | 2026-12-12 |
-| `portal-direccion-mme/.knowledge/bff-patterns.md` y `data-sources.md` | Patrones del BFF y catálogo de fuentes | 2026-12-12 |
 | `EnergIA-App/README.md` | Compilación y estado de la app móvil | 2026-12-12 |
 | `documentacion-tecnica/manual tecnico/MANUAL TÉCNICO DE ACCESOS Y DE USO DE LA APLICACIÓN MÓVIL ENERGIA - VERSIÓN DICIEMBRE 2026.docx` | Manual único de accesos y uso de la app | 2026-12-10 |
 

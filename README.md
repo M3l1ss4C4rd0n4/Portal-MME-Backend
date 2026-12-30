@@ -511,7 +511,7 @@ sudo logrotate -f /etc/logrotate.d/server-mme
 
 ## Notas de Arquitectura (análisis del 2026-09-30)
 
-> Estas notas complementan la documentación anterior con datos validados mediante Graphify (análisis estático del grafo de código). Grafo regenerado el 2026-09-30 (`graphify update .`), ya incluye el trabajo de septiembre (balance oferta-demanda, seguridad, etc.) y los archivos eliminados en la limpieza de la misma fecha.
+> Estas notas complementan la documentación anterior con datos validados mediante análisis estático del grafo de código. Grafo regenerado el 2026-09-30, ya incluye el trabajo de septiembre (balance oferta-demanda, seguridad, etc.) y los archivos eliminados en la limpieza de la misma fecha.
 
 ### Métricas reales del codebase
 
@@ -524,7 +524,7 @@ sudo logrotate -f /etc/logrotate.d/server-mme
 | Aristas EXTRACTED | 36% |
 | Aristas INFERRED | 64% (confianza promedio 0.53) |
 
-### God Nodes (por aristas totales, análisis de 2026-08-30 — usar `graphify explain "<nombre>" --graph graphify-out/graph.json` para el valor vigente de un nodo puntual)
+### God Nodes (por aristas totales, análisis de 2026-08-30)
 
 | # | Nodo | Aristas |
 |---|---|---|

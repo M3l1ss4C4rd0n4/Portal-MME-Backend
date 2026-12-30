@@ -397,5 +397,4 @@ Los tres códigos deben ser 200.
 - `server/docs/CRON_JOB_ETL_POSTGRESQL.md` — crontab línea por línea.
 - `server/docs/INVENTARIO_SERVICIOS.md` — servicio, puerto, unidad, responsable y salud.
 - `server/docs/SICOM_HIDROCARBUROS.md` — extracción directa de los cubos SICOM por XMLA.
-- `portal-direccion-mme/AGENTS.md` — reglas de desarrollo y despliegue del frontend.
-- `sesiones_mantenimiento/PLAN_ORGANIZACION_SERVIDOR_diciembre.md` — organización pendiente.
+- `portal-direccion-mme/docs/DESPLIEGUE.md` — regla de despliegue y operación del frontend.
